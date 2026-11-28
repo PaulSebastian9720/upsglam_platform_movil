@@ -4,12 +4,15 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/zoom_en_sitio.dart';
+import 'package:upsglam_movil/componentes/aviso_filtro.dart';
 import 'package:upsglam_movil/componentes/app_icono.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/boton_redondo.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/componentes/selector_filtro.dart';
+import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/resultado_filtro.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/editar/editar_controller.dart';
@@ -21,17 +24,45 @@ class EditarPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (_) => EditarController(foto),
+    create: (context) => EditarController(context.read(), foto),
     child: const _EditarVista(),
   );
 }
 
-class _EditarVista extends StatelessWidget {
+class _EditarVista extends StatefulWidget {
   const _EditarVista();
+
+  @override
+  State<_EditarVista> createState() => _EditarVistaState();
+}
+
+class _EditarVistaState extends State<_EditarVista> {
+  /// Pide el filtro al servidor y avisa si no se pudo. Reintentar repite la
+  /// solicitud con la misma foto y el mismo filtro; si la foto no sirve, se
+  /// vuelve a la cámara para elegir otra.
+  Future<void> _elegir(Filtro filtro) async {
+    final resultado = await context.read<EditarController>().elegirFiltro(
+      filtro,
+    );
+    if (!mounted ||
+        resultado == null ||
+        resultado == ResultadoFiltro.aplicado) {
+      return;
+    }
+    final accion = await avisarFiltroFallido(context, resultado);
+    if (!accion || !mounted) return;
+    if (resultado == ResultadoFiltro.archivoNoValido ||
+        resultado == ResultadoFiltro.fotoMuyGrande) {
+      context.pop();
+    } else {
+      await _elegir(filtro);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final editar = context.watch<EditarController>();
+    final resultado = editar.resultado;
     final fondo = Theme.of(context).scaffoldBackgroundColor;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -43,10 +74,17 @@ class _EditarVista extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ZoomEnSitio(
-                    child: ImagenApp.archivo(
-                      editar.foto.ruta,
-                      descripcion: 'Tu foto',
-                    ),
+                    child: resultado?.resultado == null
+                        ? ImagenApp.archivo(
+                            editar.rutaOriginal,
+                            descripcion: 'Tu foto',
+                          )
+                        : ImagenApp.recurso(
+                            resultado!.resultado!,
+                            clave: resultado.resultadoClave,
+                            descripcion:
+                                'Tu foto con ${resultado.filtro.nombre}',
+                          ),
                   ),
                   SafeArea(
                     minimum: const EdgeInsets.all(AppEspacio.base),
@@ -71,8 +109,9 @@ class _EditarVista extends StatelessWidget {
                   children: [
                     const SizedBox(height: AppEspacio.base),
                     SelectorFiltro(
-                      elegido: editar.foto.filtro,
-                      alElegir: editar.elegirFiltro,
+                      elegido: editar.elegido,
+                      cargando: editar.aplicando,
+                      alElegir: _elegir,
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -83,8 +122,13 @@ class _EditarVista extends StatelessWidget {
                       ),
                       child: BotonPrincipal(
                         texto: 'Publicar',
-                        alPulsar: () =>
-                            context.push(Rutas.publicar, extra: editar.foto),
+                        // Con un filtro en camino, la foto aún no es la final.
+                        alPulsar: editar.aplicando != null
+                            ? null
+                            : () => context.push(
+                                Rutas.publicar,
+                                extra: editar.foto,
+                              ),
                       ),
                     ),
                   ],

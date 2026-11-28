@@ -207,4 +207,46 @@ void main() {
       expect(sesion.cierres, 0);
     });
   });
+
+  group('subir', () {
+    late Directory carpeta;
+    late File archivo;
+
+    setUp(() {
+      carpeta = Directory.systemTemp.createTempSync('api_subir_prueba');
+      archivo = File('${carpeta.path}/foto.webp')
+        ..writeAsBytesSync(utf8.encode('RIFFxxxxWEBPcontenido'));
+    });
+    tearDown(() => carpeta.deleteSync(recursive: true));
+
+    test('envía el archivo y las partes de texto como multipart', () async {
+      final servicio = api((_) => _json(201, {'id': 'x'}));
+      await servicio.subir(
+        'POST',
+        '/procesamientos',
+        campo: 'imagen',
+        archivo: archivo.path,
+        campos: {'filtro': 'ups'},
+      );
+      final p = pedidas.single;
+      expect(p.method, 'POST');
+      expect(p.headers['content-type'], startsWith('multipart/form-data'));
+      expect(p.headers['Authorization'], 'Bearer token-1');
+      expect(p.body, contains('name="imagen"'));
+      expect(p.body, contains('contenido'));
+      expect(p.body, contains('name="filtro"'));
+      expect(p.body, contains('\r\n\r\nups\r\n'));
+    });
+
+    test('sin partes de texto solo envía el archivo', () async {
+      final servicio = api((_) => _json(200, {'id': 'x'}));
+      await servicio.subir(
+        'PUT',
+        '/yo/avatar',
+        campo: 'imagen',
+        archivo: archivo.path,
+      );
+      expect(pedidas.single.body, isNot(contains('name="filtro"')));
+    });
+  });
 }

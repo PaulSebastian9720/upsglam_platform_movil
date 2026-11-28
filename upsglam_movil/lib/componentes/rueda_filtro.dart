@@ -9,11 +9,16 @@ class RuedaFiltro extends StatelessWidget {
     required this.filtro,
     required this.seleccionada,
     required this.alPulsar,
+    this.cargando = false,
   });
 
   final Filtro filtro;
   final bool seleccionada;
   final VoidCallback alPulsar;
+
+  /// El servidor está aplicando este filtro: la foto se oscurece y gira un
+  /// anillo encima.
+  final bool cargando;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +27,7 @@ class RuedaFiltro extends StatelessWidget {
     return Semantics(
       button: true,
       selected: seleccionada,
+      label: cargando ? 'Aplicando ${filtro.nombre}' : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: alPulsar,
@@ -39,10 +45,31 @@ class RuedaFiltro extends StatelessWidget {
                   color: color ?? tema.scaffoldBackgroundColor,
                 ),
                 child: ClipOval(
-                  child: Image.asset(
-                    filtro.muestra,
-                    fit: BoxFit.cover,
-                    excludeFromSemantics: true,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        filtro.muestra,
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
+                      if (cargando) ...[
+                        ColoredBox(
+                          color: tema.scaffoldBackgroundColor.withValues(
+                            alpha: 0.55,
+                          ),
+                        ),
+                        Center(
+                          child: SizedBox.square(
+                            dimension: AppMedida.icono,
+                            child: CircularProgressIndicator(
+                              strokeWidth: AppMedida.bordeRueda,
+                              backgroundColor: tema.colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

@@ -20,6 +20,8 @@ class FalloApi implements Exception {
   bool get sinConexion => alerta == TipoAlerta.sinConexion;
   bool get archivoNoValido => alerta == TipoAlerta.archivoNoValido;
   bool get fotoMuyGrande => alerta == TipoAlerta.fotoMuyGrande;
+  bool get servidorOcupado => alerta == TipoAlerta.servidorOcupado;
+  bool get filtrosNoDisponibles => alerta == TipoAlerta.filtrosNoDisponibles;
 
   @override
   String toString() => 'FalloApi($estado, $codigo, $campo, $alerta)';

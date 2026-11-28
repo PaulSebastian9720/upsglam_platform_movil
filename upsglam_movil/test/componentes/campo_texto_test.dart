@@ -43,6 +43,30 @@ void main() {
       );
     }
 
+    testWidgets('tocar fuera quita el foco y no vuelve al cerrar una alerta', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await tester.tap(find.byType(TextFormField));
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.hasPrimaryFocus, isTrue);
+      // Tocar fuera del campo (en el vacío de la pantalla) quita el foco.
+      await tester.tapAt(const Offset(780, 580));
+      await tester.pump();
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText).first,
+      );
+      expect(editable.widget.focusNode.hasFocus, isFalse);
+      // Una alerta que se abre y se cierra no devuelve el foco al campo.
+      final contexto = tester.element(find.byType(Scaffold));
+      final alerta = AppAlerta.mostrar(contexto, TipoAlerta.sinConexion);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await alerta;
+      expect(editable.widget.focusNode.hasFocus, isFalse);
+    });
+
     testWidgets('antes del primer error no valida mientras se escribe', (
       tester,
     ) async {

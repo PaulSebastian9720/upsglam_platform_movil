@@ -28,6 +28,7 @@ void main() {
         sesion: sesion,
         perfiles: PerfilesFalsos(),
         seguidos: SeguidosFalsos(),
+        procesamientos: ProcesamientosFalsos(),
         fotos: FotosFalsas(),
       ),
     );

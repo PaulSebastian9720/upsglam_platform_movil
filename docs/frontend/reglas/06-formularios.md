@@ -56,7 +56,7 @@ El error llega del servidor por su código, nunca por su texto, y se muestra baj
 - El campo activo permanece visible: la página se desplaza en lugar de comprimirse.
 - En las hojas, como la de comentarios, el campo sube con el teclado y el contenido de fondo no se mueve.
 - El tipo de teclado corresponde al dato. La tecla de acción es "siguiente" entre campos y "listo" en el último. Correo y contraseña admiten autocompletado.
-- Tocar fuera de un campo cierra el teclado. Si el envío falla, se conserva lo escrito.
+- Tocar fuera de un campo cierra el teclado y quita el foco del campo activo (no del ámbito de la pantalla), de modo que el teclado no se vuelve a abrir al cerrarse una alerta. Si el envío falla, se conserva lo escrito.
 - La contraseña se muestra oculta, con los iconos `ver_clave` y `ocultar_clave` para alternar.
 - Un botón de envío no envía dos veces la misma solicitud.
 

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/zoom_en_sitio.dart';
 import 'package:upsglam_movil/componentes/app_icono.dart';
+import 'package:upsglam_movil/componentes/app_alerta.dart';
+import 'package:upsglam_movil/componentes/aviso_filtro.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/boton_secundario.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
@@ -12,6 +14,7 @@ import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/modelos/resultado_filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
@@ -103,10 +106,55 @@ class _Estado extends StatelessWidget {
   }
 }
 
-class _Cuerpo extends StatelessWidget {
+class _Cuerpo extends StatefulWidget {
   const _Cuerpo(this.detalle);
 
   final HistorialDetalleController detalle;
+
+  @override
+  State<_Cuerpo> createState() => _CuerpoState();
+}
+
+class _CuerpoState extends State<_Cuerpo> {
+  HistorialDetalleController get detalle => widget.detalle;
+
+  /// Guarda el resultado en la galería; sin conexión se ofrece repetir.
+  Future<void> _guardar() async {
+    final resultado = await detalle.guardar();
+    if (!mounted) return;
+    switch (resultado) {
+      case ResultadoGuardar.guardada:
+        _avisar('Foto guardada en tu galería');
+      case ResultadoGuardar.sinPermiso:
+        _avisar('Permite el acceso a la galería para guardar la foto');
+      case ResultadoGuardar.sinConexion:
+        if (await AppAlerta.mostrar(context, TipoAlerta.sinConexion) &&
+            mounted) {
+          await _guardar();
+        }
+      case ResultadoGuardar.fallo:
+        _avisar('No se pudo guardar la foto');
+      case null:
+        break;
+    }
+  }
+
+  /// Pide el filtro de nuevo con la misma foto; si falla, avisa por qué.
+  Future<void> _reintentar() async {
+    final resultado = await detalle.reintentar();
+    if (!mounted ||
+        resultado == null ||
+        resultado == ResultadoFiltro.aplicado) {
+      return;
+    }
+    if (await avisarFiltroFallido(context, resultado) && mounted) {
+      await _reintentar();
+    }
+  }
+
+  void _avisar(String mensaje) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(mensaje)));
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +172,7 @@ class _Cuerpo extends StatelessWidget {
                 : ZoomEnSitio(
                     child: ImagenApp.recurso(
                       foto,
+                      clave: detalle.claveFoto,
                       descripcion: detalle.viendoOriginal
                           ? 'Foto original'
                           : 'Resultado con ${p!.filtro.nombre}',
@@ -196,7 +245,7 @@ class _Cuerpo extends StatelessWidget {
                 child: BotonSecundario(
                   texto: 'Guardar',
                   icono: Iconos.guardar,
-                  alPulsar: detalle.guardar,
+                  alPulsar: detalle.guardando ? null : _guardar,
                 ),
               ),
               const SizedBox(width: AppEspacio.m),
@@ -205,7 +254,11 @@ class _Cuerpo extends StatelessWidget {
                   texto: 'Publicar',
                   alPulsar: () => context.push(
                     Rutas.publicar,
-                    extra: Foto(ruta: p.resultado!, filtro: p.filtro),
+                    extra: Foto(
+                      ruta: p.resultado!,
+                      filtro: p.filtro,
+                      procesamientoId: p.id,
+                    ),
                   ),
                 ),
               ),
@@ -213,7 +266,12 @@ class _Cuerpo extends StatelessWidget {
           ),
         ],
         EstadoProcesamiento.fallo => [
-          BotonPrincipal(texto: 'Reintentar', alPulsar: detalle.reintentar),
+          if (detalle.puedeReintentar)
+            BotonPrincipal(
+              texto: 'Reintentar',
+              cargando: detalle.reintentando,
+              alPulsar: _reintentar,
+            ),
         ],
         EstadoProcesamiento.aplicando => const [],
       };

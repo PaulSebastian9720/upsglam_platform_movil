@@ -1,0 +1,369 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:upsglam_movil/modelos/fallo_api.dart';
+import 'package:upsglam_movil/modelos/fallo_guardado.dart';
+import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
+import 'package:upsglam_movil/servicios/descarga_service.dart';
+import 'package:upsglam_movil/servicios/galeria_service.dart';
+
+import '../servicios/sesion_service_falso.dart';
+
+Map<String, Object?> _json(String id, {String estado = 'lista'}) => {
+  'id': id,
+  'filtro': 'ups',
+  'parametros': <String, Object?>{},
+  'estado': estado,
+  'originalUrl': 'http://servidor/o/$id.webp?firma=a',
+  'originalClave': 'originales/yo/$id.webp',
+  'resultadoUrl': estado == 'lista'
+      ? 'http://servidor/r/$id.jpg?firma=a'
+      : null,
+  'resultadoClave': estado == 'lista' ? 'resultados/yo/$id.jpg' : null,
+  'creado': '2026-11-28T15:04:05Z',
+};
+
+http.Response _resp(int estado, Object cuerpo) => http.Response(
+  jsonEncode(cuerpo),
+  estado,
+  headers: {'content-type': 'application/json'},
+);
+
+class _Galeria implements GaleriaService {
+  final guardadas = <String>[];
+  final contenidos = <String>[];
+  Object? fallo;
+
+  @override
+  Future<String?> elegir() async => null;
+
+  @override
+  Future<void> guardar(String ruta) async {
+    guardadas.add(ruta);
+    contenidos.add(File(ruta).readAsStringSync());
+    if (fallo != null) throw fallo!;
+  }
+}
+
+void main() {
+  late SesionServiceFalso sesion;
+  late List<http.Request> pedidas;
+  late http.Response Function(http.Request) responder;
+  late _Galeria galeria;
+  late Directory carpeta;
+  late File foto;
+  late ProcesamientoRepositorio repositorio;
+
+  setUp(() {
+    sesion = SesionServiceFalso();
+    pedidas = [];
+    galeria = _Galeria();
+    responder = (_) => _resp(201, _json('p-1'));
+    carpeta = Directory.systemTemp.createTempSync('procesamiento_prueba');
+    foto = File('${carpeta.path}/foto_lista.webp')
+      ..writeAsBytesSync(utf8.encode('RIFFxxxxWEBPcontenido'));
+    final cliente = MockClient((peticion) async {
+      pedidas.add(peticion);
+      return responder(peticion);
+    });
+    repositorio = ProcesamientoRepositorio(
+      ApiService(sesion, urlBase: 'http://servidor/api', cliente: cliente),
+      DescargaService(cliente: cliente),
+      galeria,
+    );
+  });
+  tearDown(() => carpeta.deleteSync(recursive: true));
+
+  Future<FalloApi> falla(Future<Object?> Function() llamada) async {
+    try {
+      await llamada();
+    } on FalloApi catch (e) {
+      return e;
+    }
+    fail('Debía lanzar FalloApi');
+  }
+
+  group('aplicar', () {
+    test('envía imagen y filtro a POST /procesamientos y lee el 201', () async {
+      final p = await repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups);
+      final pedida = pedidas.single;
+      expect(pedida.method, 'POST');
+      expect(pedida.url.path, '/api/procesamientos');
+      expect(pedida.headers['Authorization'], 'Bearer token-1');
+      expect(pedida.headers['content-type'], startsWith('multipart/form-data'));
+      expect(pedida.body, contains('name="imagen"'));
+      expect(pedida.body, contains('filename="foto_lista.webp"'));
+      expect(pedida.body, contains('contenido'));
+      expect(pedida.body, contains('name="filtro"'));
+      expect(pedida.body, contains('\r\n\r\nups\r\n'));
+      expect(p.id, 'p-1');
+      expect(p.filtro, Filtro.ups);
+      expect(p.estado, EstadoProcesamiento.lista);
+      expect(p.resultado, 'http://servidor/r/p-1.jpg?firma=a');
+      expect(p.resultadoClave, 'resultados/yo/p-1.jpg');
+    });
+
+    test('no envía parámetros: el servidor usa los de por defecto', () async {
+      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.media);
+      final cuerpo = pedidas.single.body;
+      expect(cuerpo, contains('\r\n\r\nmedia\r\n'));
+      expect(cuerpo, isNot(contains('name="nivel"')));
+      expect(cuerpo, isNot(contains('name="intensidad"')));
+      expect(cuerpo, isNot(contains('name="direccion"')));
+    });
+
+    test('Original no es un filtro del servidor y no se envía', () async {
+      expect(
+        () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.original),
+        throwsArgumentError,
+      );
+      expect(pedidas, isEmpty);
+    });
+
+    test('ante un 401 renueva y vuelve a subir la foto completa', () async {
+      var llamadas = 0;
+      responder = (_) => ++llamadas == 1
+          ? _resp(401, {'codigo': 'no_autenticado'})
+          : _resp(201, _json('p-1'));
+      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.sobel);
+      expect(pedidas, hasLength(2));
+      expect(pedidas.last.headers['Authorization'], 'Bearer token-2');
+      expect(pedidas.last.body, contains('contenido'));
+      expect(pedidas.last.body, contains('\r\n\r\nsobel\r\n'));
+    });
+
+    test(
+      '415, 413, 429 y 503 llegan como las alertas de la regla 05',
+      () async {
+        final casos = {
+          415: ('formato_no_admitido', (FalloApi e) => e.archivoNoValido),
+          413: ('archivo_muy_grande', (FalloApi e) => e.fotoMuyGrande),
+          429: ('cola_llena', (FalloApi e) => e.servidorOcupado),
+          503: ('gpu_no_disponible', (FalloApi e) => e.filtrosNoDisponibles),
+        };
+        for (final MapEntry(key: estado, value: (codigo, es))
+            in casos.entries) {
+          responder = (_) =>
+              _resp(estado, {'codigo': codigo, 'procesamientoId': 'x'});
+          final e = await falla(
+            () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups),
+          );
+          expect(e.estado, estado);
+          expect(e.codigo, codigo);
+          expect(es(e), isTrue, reason: 'alerta del $estado');
+        }
+      },
+    );
+
+    test('422 con campo y 502 llegan sin alerta', () async {
+      responder = (_) =>
+          _resp(422, {'codigo': 'parametro_invalido', 'campo': 'filtro'});
+      final e422 = await falla(
+        () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups),
+      );
+      expect(e422.campo, 'filtro');
+      expect(e422.alerta, isNull);
+      responder = (_) => _resp(502, {'codigo': 'error_procesamiento'});
+      final e502 = await falla(
+        () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups),
+      );
+      expect(e502.estado, 502);
+      expect(e502.alerta, isNull);
+    });
+
+    test('sin conexión llega como la alerta sinConexion', () async {
+      final cliente = MockClient((_) async => throw const SocketException('x'));
+      final sin = ProcesamientoRepositorio(
+        ApiService(sesion, urlBase: 'http://servidor/api', cliente: cliente),
+        DescargaService(cliente: cliente),
+        galeria,
+      );
+      final e = await falla(
+        () => sin.aplicar(ruta: foto.path, filtro: Filtro.ups),
+      );
+      expect(e.sinConexion, isTrue);
+    });
+
+    test('avisa a quien escucha, también cuando el intento falla', () async {
+      var avisos = 0;
+      repositorio.cambios.addListener(() => avisos++);
+      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups);
+      expect(avisos, 1);
+      responder = (_) => _resp(429, {'codigo': 'cola_llena'});
+      await falla(
+        () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups),
+      );
+      expect(avisos, 2);
+    });
+
+    test('una respuesta que no es un procesamiento es un error', () async {
+      responder = (_) => _resp(201, {'x': 1});
+      expect(
+        () => repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('historial', () {
+    test('pide GET /historial sin cursor la primera vez', () async {
+      responder = (_) => _resp(200, {
+        'elementos': [_json('p-2'), _json('p-1', estado: 'fallo')],
+        'siguienteCursor': 'AbC==',
+        'hayMas': true,
+      });
+      final pagina = await repositorio.historial();
+      final p = pedidas.single;
+      expect(p.method, 'GET');
+      expect(p.url.path, '/api/historial');
+      expect(p.url.queryParameters, isEmpty);
+      expect(pagina.elementos.map((e) => e.id), ['p-2', 'p-1']);
+      expect(pagina.elementos.last.estado, EstadoProcesamiento.fallo);
+      expect(pagina.siguienteCursor, 'AbC==');
+      expect(pagina.hayMas, isTrue);
+    });
+
+    test('devuelve el cursor tal cual, sin interpretarlo', () async {
+      responder = (_) => _resp(200, {
+        'elementos': <Object>[],
+        'siguienteCursor': null,
+        'hayMas': false,
+      });
+      final pagina = await repositorio.historial(cursor: 'AbC==', limite: 15);
+      expect(pedidas.single.url.queryParameters, {
+        'cursor': 'AbC==',
+        'limite': '15',
+      });
+      expect(pagina.elementos, isEmpty);
+      expect(pagina.hayMas, isFalse);
+      expect(pagina.siguienteCursor, isNull);
+    });
+
+    test('un error del servidor llega como FalloApi', () async {
+      responder = (_) => _resp(422, {'codigo': 'campo_invalido'});
+      final e = await falla(() => repositorio.historial(cursor: 'mal'));
+      expect(e.estado, 422);
+    });
+  });
+
+  group('procesamiento', () {
+    test('pide GET /procesamientos/{id}', () async {
+      responder = (_) => _resp(200, _json('p-9'));
+      final p = await repositorio.procesamiento('p-9');
+      expect(pedidas.single.url.path, '/api/procesamientos/p-9');
+      expect(p.id, 'p-9');
+    });
+
+    test('un procesamiento ajeno o inexistente es un 404', () async {
+      responder = (_) => _resp(404, {'codigo': 'no_encontrado'});
+      final e = await falla(() => repositorio.procesamiento('x'));
+      expect(e.estado, 404);
+      expect(e.codigo, 'no_encontrado');
+    });
+  });
+
+  group('reintentar', () {
+    Procesamiento fallido({String? original = 'http://servidor/o/p-0.webp'}) =>
+        Procesamiento(
+          id: 'p-0',
+          filtro: Filtro.media,
+          estado: EstadoProcesamiento.fallo,
+          creado: DateTime(2026, 11, 28),
+          original: original,
+        );
+
+    test('baja el original y lo envía de nuevo con el mismo filtro', () async {
+      responder = (p) => p.method == 'GET'
+          ? http.Response('FOTO-ORIGINAL', 200)
+          : _resp(201, {..._json('p-1'), 'filtro': 'media'});
+      final p = await repositorio.reintentar(fallido());
+      expect(pedidas, hasLength(2));
+      expect(pedidas.first.method, 'GET');
+      expect(pedidas.first.url.toString(), 'http://servidor/o/p-0.webp');
+      // La dirección firmada ya lleva su permiso: no se envía el token.
+      expect(pedidas.first.headers.containsKey('Authorization'), isFalse);
+      expect(pedidas.last.method, 'POST');
+      expect(pedidas.last.body, contains('FOTO-ORIGINAL'));
+      expect(pedidas.last.body, contains('\r\n\r\nmedia\r\n'));
+      expect(p.id, 'p-1');
+    });
+
+    test('sin el original en el servidor no hay qué reintentar', () async {
+      expect(
+        () => repositorio.reintentar(fallido(original: null)),
+        throwsStateError,
+      );
+      expect(pedidas, isEmpty);
+    });
+
+    test('si el servidor responde con error, lo propaga', () async {
+      responder = (p) => p.method == 'GET'
+          ? http.Response('FOTO', 200)
+          : _resp(429, {'codigo': 'cola_llena'});
+      final e = await falla(() => repositorio.reintentar(fallido()));
+      expect(e.servidorOcupado, isTrue);
+    });
+  });
+
+  group('guardarResultado', () {
+    final lista = Procesamiento(
+      id: 'p-1',
+      filtro: Filtro.ups,
+      estado: EstadoProcesamiento.lista,
+      creado: DateTime(2026, 11, 28),
+      resultado: 'http://servidor/r/p-1.jpg?firma=a',
+    );
+
+    test('baja el resultado y lo guarda como JPG en la galería', () async {
+      responder = (_) => http.Response('FOTO-RESULTADO', 200);
+      await repositorio.guardarResultado(lista);
+      expect(
+        pedidas.single.url.toString(),
+        'http://servidor/r/p-1.jpg?firma=a',
+      );
+      expect(galeria.guardadas.single, endsWith('/upsglam_p-1.jpg'));
+      expect(galeria.contenidos.single, 'FOTO-RESULTADO');
+    });
+
+    test('borra el archivo temporal, también si el guardado falla', () async {
+      responder = (_) => http.Response('FOTO-RESULTADO', 200);
+      await repositorio.guardarResultado(lista);
+      expect(File(galeria.guardadas.single).existsSync(), isFalse);
+      galeria.fallo = const FalloGuardado(sinPermiso: true);
+      await expectLater(
+        repositorio.guardarResultado(lista),
+        throwsA(isA<FalloGuardado>()),
+      );
+      expect(File(galeria.guardadas.last).existsSync(), isFalse);
+    });
+
+    test('sin resultado no hay nada que guardar', () async {
+      expect(
+        () => repositorio.guardarResultado(
+          Procesamiento(
+            id: 'p-2',
+            filtro: Filtro.ups,
+            estado: EstadoProcesamiento.fallo,
+            creado: DateTime(2026, 11, 28),
+          ),
+        ),
+        throwsStateError,
+      );
+      expect(pedidas, isEmpty);
+    });
+
+    test('si la descarga falla, no se guarda nada', () async {
+      responder = (_) => http.Response('', 403);
+      final e = await falla(() => repositorio.guardarResultado(lista));
+      expect(e.estado, 403);
+      expect(galeria.guardadas, isEmpty);
+    });
+  });
+}

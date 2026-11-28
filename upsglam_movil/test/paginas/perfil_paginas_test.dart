@@ -178,6 +178,20 @@ void main() {
       expect(fotos.descartadas, 1);
     });
 
+    testWidgets('si la pantalla se cierra con la vista previa abierta, borra '
+        'la copia', (tester) async {
+      await abrir(tester, const EditarPerfilPage());
+      fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');
+      await tester.tap(find.bySemanticsLabel('Cambiar foto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppAlerta), findsOneWidget);
+      // Se sale de la pantalla sin elegir nada en la vista previa.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(fotos.descartadas, 1);
+      expect(perfiles.avatares, isEmpty);
+    });
+
     testWidgets('Usar foto sube la foto elegida', (tester) async {
       await abrir(tester, const EditarPerfilPage());
       fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');

@@ -1,6 +1,5 @@
 import 'package:upsglam_movil/modelos/comentario.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
-import 'package:upsglam_movil/modelos/procesamiento.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
 
@@ -241,55 +240,6 @@ class DatosPruebaService {
     ]);
 
     _sembrarComentarios(ahora);
-
-    _historial.addAll([
-      Procesamiento(
-        id: 'h1',
-        filtro: Filtro.media,
-        estado: EstadoProcesamiento.aplicando,
-        original: _img('filtro_normal'),
-        creado: ahora,
-      ),
-      Procesamiento(
-        id: 'h2',
-        filtro: Filtro.ups,
-        estado: EstadoProcesamiento.lista,
-        original: _img('feed_campus'),
-        resultado: _img('filtro_ups'),
-        creado: hace(const Duration(minutes: 5)),
-      ),
-      Procesamiento(
-        id: 'h3',
-        filtro: Filtro.sobel,
-        estado: EstadoProcesamiento.lista,
-        original: _img('galeria_air_balloon'),
-        resultado: _img('p_air_balloon'),
-        creado: hace(const Duration(days: 1)),
-      ),
-      Procesamiento(
-        id: 'h4',
-        filtro: Filtro.relieve,
-        estado: EstadoProcesamiento.fallo,
-        original: _img('galeria_books'),
-        creado: hace(const Duration(days: 1, hours: 2)),
-      ),
-      Procesamiento(
-        id: 'h5',
-        filtro: Filtro.nitidez,
-        estado: EstadoProcesamiento.lista,
-        original: _img('galeria_chameleon'),
-        resultado: _img('p_chameleon'),
-        creado: hace(const Duration(days: 3)),
-      ),
-      Procesamiento(
-        id: 'h6',
-        filtro: Filtro.media,
-        estado: EstadoProcesamiento.lista,
-        original: _img('historial_libros'),
-        resultado: _img('p_books'),
-        creado: hace(const Duration(days: 8)),
-      ),
-    ]);
   }
 
   static String _img(String nombre) => 'assets/mock/$nombre.webp';
@@ -371,11 +321,9 @@ class DatosPruebaService {
   final Set<String> meSiguen = {'u2', 'u3', 'u4', 'u6', 'u7'};
 
   final List<Publicacion> _publicaciones = [];
-  final List<Procesamiento> _historial = [];
   final List<Comentario> _comentarios = [];
 
   List<Publicacion> get publicaciones => _publicaciones;
-  List<Procesamiento> get historial => _historial;
   List<Comentario> get comentarios => _comentarios;
 
   int _siguiente = 0;

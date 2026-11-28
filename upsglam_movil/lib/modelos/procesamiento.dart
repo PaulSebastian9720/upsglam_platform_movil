@@ -1,6 +1,17 @@
 import 'package:upsglam_movil/modelos/filtro.dart';
 
-enum EstadoProcesamiento { aplicando, lista, fallo }
+enum EstadoProcesamiento {
+  aplicando,
+  lista,
+  fallo;
+
+  static EstadoProcesamiento? desdeTexto(Object? texto) => switch (texto) {
+    'aplicando' => aplicando,
+    'lista' => lista,
+    'fallo' => fallo,
+    _ => null,
+  };
+}
 
 /// Un filtro pedido al servidor, con su foto original y su resultado.
 class Procesamiento {
@@ -8,17 +19,75 @@ class Procesamiento {
     required this.id,
     required this.filtro,
     required this.estado,
-    required this.original,
     required this.creado,
+    this.parametros = const {},
+    this.original,
+    this.originalClave,
     this.resultado,
+    this.resultadoClave,
+    this.error,
   });
 
   final String id;
   final Filtro filtro;
   final EstadoProcesamiento estado;
-  final String original;
+  final DateTime creado;
+
+  /// Valores que el servidor aplicó, incluidos los que tomó por defecto.
+  final Map<String, Object?> parametros;
+
+  /// Dirección firmada de la foto original. Es nula si la foto no llegó a
+  /// guardarse en el servidor.
+  final String? original;
+
+  /// Ruta estable del original en el servidor: no cambia entre consultas, a
+  /// diferencia de [original], y sirve de clave de caché.
+  final String? originalClave;
 
   /// Solo existe cuando el estado es lista.
   final String? resultado;
-  final DateTime creado;
+
+  /// Ruta estable del resultado; clave de caché de [resultado].
+  final String? resultadoClave;
+
+  /// Código del motivo cuando el estado es fallo.
+  final String? error;
+
+  /// Lee el esquema `procesamiento` de la API. Lanza [FormatException] si
+  /// falta un dato obligatorio o trae un filtro o un estado desconocidos.
+  factory Procesamiento.deJson(Object? datos) {
+    if (datos is! Map<String, dynamic>) {
+      throw const FormatException('El procesamiento no es un objeto');
+    }
+    final id = datos['id'];
+    final filtro = datos['filtro'];
+    final creado = datos['creado'];
+    final estado = EstadoProcesamiento.desdeTexto(datos['estado']);
+    if (id is! String || filtro is! String || creado is! String) {
+      throw const FormatException('El procesamiento está incompleto');
+    }
+    final conocido = Filtro.desdeCodigo(filtro);
+    final fecha = DateTime.tryParse(creado);
+    if (conocido == null || estado == null || fecha == null) {
+      throw const FormatException('El procesamiento trae datos desconocidos');
+    }
+    final parametros = datos['parametros'];
+    String? texto(String campo) {
+      final valor = datos[campo];
+      return valor is String ? valor : null;
+    }
+
+    return Procesamiento(
+      id: id,
+      filtro: conocido,
+      estado: estado,
+      creado: fecha.toLocal(),
+      parametros: parametros is Map<String, dynamic> ? parametros : const {},
+      original: texto('originalUrl'),
+      originalClave: texto('originalClave'),
+      resultado: texto('resultadoUrl'),
+      resultadoClave: texto('resultadoClave'),
+      error: texto('error'),
+    );
+  }
 }

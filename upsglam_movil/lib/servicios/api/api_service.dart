@@ -49,18 +49,21 @@ class ApiService {
 
   Future<Object?> delete(String ruta) => _enviar('DELETE', ruta);
 
-  /// Sube un archivo como `multipart/form-data` en la parte [campo]. El tipo
-  /// real lo decide el backend por los bytes del archivo, no por su nombre.
-  /// Espera más que las demás peticiones porque el archivo puede pesar MB.
+  /// Sube un archivo como `multipart/form-data` en la parte [campo], junto
+  /// con las partes de texto de [campos]. El tipo real lo decide el backend
+  /// por los bytes del archivo, no por su nombre. Espera más que las demás
+  /// peticiones porque el archivo puede pesar MB y el servidor puede tardar
+  /// en procesarlo.
   Future<Object?> subir(
     String metodo,
     String ruta, {
     required String campo,
     required String archivo,
+    Map<String, String> campos = const {},
   }) => _ejecutar(
-    () async =>
-        http.MultipartRequest(metodo, _uri(ruta, null))
-          ..files.add(await http.MultipartFile.fromPath(campo, archivo)),
+    () async => http.MultipartRequest(metodo, _uri(ruta, null))
+      ..fields.addAll(campos)
+      ..files.add(await http.MultipartFile.fromPath(campo, archivo)),
     autenticada: true,
     espera: espera * 3,
   );

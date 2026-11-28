@@ -14,6 +14,9 @@ class _Galeria implements GaleriaService {
 
   @override
   Future<String?> elegir() async => ruta;
+
+  @override
+  Future<void> guardar(String ruta) async {}
 }
 
 /// Copia la foto tal cual, como si ya estuviera optimizada.

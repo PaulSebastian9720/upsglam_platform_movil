@@ -117,7 +117,9 @@ class _CampoTextoState extends State<CampoTexto> {
       scrollPadding: EdgeInsets.all(
         AppEspacio.l,
       ).copyWith(bottom: teclado + AppEspacio.xl),
-      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      // Se quita el foco del campo activo y no del ámbito: así el campo que la
+      // persona dejó no recupera el foco ni el teclado al cerrarse una alerta.
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       onFieldSubmitted: (_) => widget.alEnviar?.call(),
       decoration: InputDecoration(
         labelText: widget.etiqueta,

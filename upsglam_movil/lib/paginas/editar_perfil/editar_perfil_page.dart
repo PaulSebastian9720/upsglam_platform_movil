@@ -190,7 +190,12 @@ class _FormularioState extends State<_Formulario> {
             tamano: AppMedida.avatarEditar,
           ),
         );
-        if (!mounted) return;
+        if (!mounted) {
+          // La pantalla se cerró con la vista previa abierta: la copia
+          // temporal no debe quedar.
+          await controlador.descartarPendiente();
+          return;
+        }
         if (usar) {
           await _subirFoto();
         } else {

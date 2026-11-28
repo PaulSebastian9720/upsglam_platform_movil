@@ -5,6 +5,13 @@
     <!-- La app solo toma fotos: no pide micrófono. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <!-- Guardar el resultado en la galería: hasta Android 10 hace falta el
+         permiso de escritura; desde Android 11 no se pide ninguno. La cámara
+         declara el mismo permiso hasta Android 9 y aquí se amplía. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion"/>
     <application
         android:label="UPSGlam"
         android:name="${applicationName}"

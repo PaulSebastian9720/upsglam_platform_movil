@@ -12,6 +12,9 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 ///   solicitudes se ignoran.
 /// - Descarta los elementos cuyo id ya se mostró.
 /// - Si una página falla, conserva lo cargado y ofrece reintentar esa página.
+///
+/// Con [enSliver] se usa dentro de un `CustomScrollView`, junto a otros
+/// slivers, en vez de ocupar su propio desplazamiento.
 class ListaPaginada<T> extends StatefulWidget {
   const ListaPaginada({
     super.key,
@@ -22,6 +25,8 @@ class ListaPaginada<T> extends StatefulWidget {
     required this.vacia,
     required this.fallo,
     this.relleno,
+    this.enSliver = false,
+    this.control,
   });
 
   /// Pide la página que sigue a [cursor]; el cursor es nulo en la primera.
@@ -43,8 +48,24 @@ class ListaPaginada<T> extends StatefulWidget {
 
   final EdgeInsetsGeometry? relleno;
 
+  /// Se construye como un sliver para ponerlo dentro de un
+  /// `CustomScrollView`.
+  final bool enSliver;
+
+  /// Permite volver a pedir la lista desde la primera página.
+  final ControlListaPaginada? control;
+
   @override
   State<ListaPaginada<T>> createState() => _ListaPaginadaState<T>();
+}
+
+/// Manda a una [ListaPaginada] volver a pedir su primera página. Mientras
+/// la lista no esté en pantalla, no hace nada.
+class ControlListaPaginada {
+  VoidCallback? _recargar;
+
+  /// Descarta lo cargado y los cursores y pide la primera página otra vez.
+  void recargar() => _recargar?.call();
 }
 
 class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
@@ -63,9 +84,36 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
   bool _hayMas = true;
 
   @override
+  void initState() {
+    super.initState();
+    widget.control?._recargar = _recargar;
+  }
+
+  @override
+  void didUpdateWidget(ListaPaginada<T> anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.control != widget.control) {
+      anterior.control?._recargar = null;
+      widget.control?._recargar = _recargar;
+    }
+  }
+
+  @override
   void dispose() {
+    widget.control?._recargar = null;
     _control.dispose();
     super.dispose();
+  }
+
+  /// Cambia con cada recarga, para ignorar una página que llega tarde.
+  int _generacion = 0;
+
+  void _recargar() {
+    _generacion++;
+    _vistos.clear();
+    _cursor = null;
+    _hayMas = true;
+    _control.refresh();
   }
 
   /// La biblioteca no llama a esta función mientras haya otra página en
@@ -73,8 +121,12 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
   /// trae elementos repetidos, se pide la siguiente en la misma operación.
   Future<List<T>> _pedir(String clave) async {
     var cursor = clave == _primera ? null : clave;
+    final generacion = _generacion;
     while (true) {
       final pagina = await widget.cargarPagina(cursor);
+      // Si se recargó mientras llegaba, la biblioteca ya descartó esta
+      // página: no debe tocar lo que se anotó para la lista nueva.
+      if (generacion != _generacion) return const [];
       _cursor = pagina.siguienteCursor;
       // Un cursor igual al que se acaba de usar no avanzaría nunca.
       _hayMas =
@@ -91,27 +143,39 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => PagingListener<String, T>(
-    controller: _control,
-    builder: (context, estado, pedir) => PagedListView<String, T>(
-      state: estado,
-      fetchNextPage: pedir,
-      padding: widget.relleno,
-      builderDelegate: PagedChildBuilderDelegate<T>(
-        itemBuilder: (context, elemento, _) =>
-            widget.construir(context, elemento),
-        firstPageProgressIndicatorBuilder: widget.cargando,
-        firstPageErrorIndicatorBuilder: (context) =>
-            widget.fallo(context, pedir),
-        noItemsFoundIndicatorBuilder: widget.vacia,
-        newPageProgressIndicatorBuilder: (_) => const Padding(
-          padding: EdgeInsets.all(AppEspacio.base),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        newPageErrorIndicatorBuilder: (_) => Center(
-          child: TextButton(onPressed: pedir, child: const Text('Reintentar')),
+  Widget build(BuildContext context) {
+    final delegado = PagedChildBuilderDelegate<T>(
+      itemBuilder: (context, elemento, _) =>
+          widget.construir(context, elemento),
+      firstPageProgressIndicatorBuilder: widget.cargando,
+      firstPageErrorIndicatorBuilder: (context) =>
+          widget.fallo(context, _control.fetchNextPage),
+      noItemsFoundIndicatorBuilder: widget.vacia,
+      newPageProgressIndicatorBuilder: (_) => const Padding(
+        padding: EdgeInsets.all(AppEspacio.base),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      newPageErrorIndicatorBuilder: (_) => Center(
+        child: TextButton(
+          onPressed: _control.fetchNextPage,
+          child: const Text('Reintentar'),
         ),
       ),
-    ),
-  );
+    );
+    return PagingListener<String, T>(
+      controller: _control,
+      builder: (context, estado, pedir) => widget.enSliver
+          ? PagedSliverList<String, T>(
+              state: estado,
+              fetchNextPage: pedir,
+              builderDelegate: delegado,
+            )
+          : PagedListView<String, T>(
+              state: estado,
+              fetchNextPage: pedir,
+              padding: widget.relleno,
+              builderDelegate: delegado,
+            ),
+    );
+  }
 }

@@ -4,16 +4,21 @@ import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 
-/// Fila de ruedas con todos los filtros; "Original" va primero.
+/// Fila de ruedas con todos los filtros; "Original" va primero. El filtro que
+/// se está aplicando muestra el anillo de espera.
 class SelectorFiltro extends StatelessWidget {
   const SelectorFiltro({
     super.key,
     required this.elegido,
     required this.alElegir,
+    this.cargando,
   });
 
   final Filtro elegido;
   final ValueChanged<Filtro> alElegir;
+
+  /// El filtro que el servidor está aplicando, si hay uno.
+  final Filtro? cargando;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -25,6 +30,7 @@ class SelectorFiltro extends StatelessWidget {
           RuedaFiltro(
             filtro: filtro,
             seleccionada: filtro == elegido,
+            cargando: filtro == cargando,
             alPulsar: () => alElegir(filtro),
           ),
       ],

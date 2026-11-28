@@ -7,6 +7,7 @@ import 'package:upsglam_movil/componentes/cabecera_perfil.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
 import 'package:upsglam_movil/componentes/cuadricula_publicaciones.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/perfil/componentes/cabecera_cargando.dart';
@@ -54,13 +55,12 @@ class _PerfilVistaState extends State<_PerfilVista>
   }
 
   /// Al llegar a una pestaña, con el dedo o tocándola, solo se recarga lo
-  /// de esa pestaña; la cabecera se queda como está.
+  /// de esa pestaña; la cabecera se queda como está. El historial se pide
+  /// solo cada vez que su pestaña aparece.
   void _alCambiarPestana() {
     if (_pestanas.indexIsChanging) return;
     if (_pestanas.index == 0) {
       context.read<PerfilController>().cargarPublicaciones();
-    } else {
-      context.read<HistorialController>().cargar();
     }
   }
 
@@ -71,12 +71,9 @@ class _PerfilVistaState extends State<_PerfilVista>
     if (mounted) await perfil.cargar();
   }
 
-  /// El detalle puede cambiar el historial; la cabecera no.
-  Future<void> _abrirDetalle(String ruta) async {
-    final historial = context.read<HistorialController>();
-    await context.push(ruta);
-    if (mounted) await historial.cargar();
-  }
+  /// Si el detalle pide un filtro de nuevo, el repositorio avisa y el
+  /// historial se recarga solo.
+  Future<void> _abrirDetalle(String ruta) => context.push(ruta);
 
   @override
   Widget build(BuildContext context) {
@@ -191,39 +188,30 @@ class _PerfilVistaState extends State<_PerfilVista>
   ];
 
   List<Widget> _historial(BuildContext context) {
-    final historial = context.watch<HistorialController>();
-    final List<Procesamiento>? lista = historial.historial;
+    final historial = context.read<HistorialController>();
     return [
       const SliverToBoxAdapter(child: SizedBox(height: AppEspacio.s)),
-      if (historial.fallo)
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EstadoVacio(
-            mensaje: 'No se pudo cargar tu historial',
-            accion: 'Reintentar',
-            alPulsar: historial.cargar,
-          ),
-        )
-      else if (lista == null)
-        SliverList.builder(
-          itemCount: 4,
-          itemBuilder: (_, _) => const FilaHistorialCargando(),
-        )
-      else if (lista.isEmpty)
-        const SliverFillRemaining(
-          hasScrollBody: false,
-          child: EstadoVacio(
-            mensaje: 'Aquí verás las fotos a las que les pongas un filtro',
-          ),
-        )
-      else
-        SliverList.builder(
-          itemCount: lista.length,
-          itemBuilder: (context, i) => FilaHistorial(
-            procesamiento: lista[i],
-            alPulsar: () => _abrirDetalle(Rutas.historialDetalle(lista[i].id)),
-          ),
+      ListaPaginada<Procesamiento>(
+        enSliver: true,
+        control: historial.control,
+        cargarPagina: historial.pagina,
+        id: (p) => p.id,
+        cargando: (_) => Column(
+          children: [for (var i = 0; i < 4; i++) const FilaHistorialCargando()],
         ),
+        vacia: (_) => const EstadoVacio(
+          mensaje: 'Aquí verás las fotos a las que les pongas un filtro',
+        ),
+        fallo: (_, reintentar) => EstadoVacio(
+          mensaje: 'No se pudo cargar tu historial',
+          accion: 'Reintentar',
+          alPulsar: reintentar,
+        ),
+        construir: (context, p) => FilaHistorial(
+          procesamiento: p,
+          alPulsar: () => _abrirDetalle(Rutas.historialDetalle(p.id)),
+        ),
+      ),
     ];
   }
 }

@@ -24,6 +24,21 @@ Algunas alertas no avisan de un error, sino que piden confirmar una acción ante
 - **Cambiar la foto de perfil.** Al elegir una foto de la galería, `usarFotoPerfil` muestra la foto recortada en círculo, con el tamaño y la forma que tendrá en Editar perfil (`AvatarUsuario` con `avatarEditar`), en lugar del icono. Solo con Usar foto se sube; con Cancelar se descarta la copia temporal y el avatar no cambia. Los errores de la subida (`fotoMuyGrande`, `archivoNoValido` y `sinConexion`) se muestran después, con sus propias alertas.
 - Eliminar una publicación sigue pidiendo confirmación con `eliminarPublicacion`.
 
+## Aplicar un filtro
+Al tocar una rueda en Editar, la foto original se envía al servidor y la rueda muestra el indicador de espera hasta que llega el resultado. Mientras tanto, Publicar queda inactivo y los demás toques sobre las ruedas no envían nada, de modo que un doble toque envía una sola solicitud. Si el servidor responde con error, la selección vuelve a la que había antes y se avisa así:
+
+| Respuesta | Aviso | Acción |
+|---|---|---|
+| 429 | `servidorOcupado` | Reintentar repite la solicitud con la misma foto y el mismo filtro; Cancelar la deja sin enviar |
+| 503 | `filtrosNoDisponibles` | Igual que el anterior |
+| Sin red o tiempo agotado | `sinConexion` | Igual que el anterior |
+| 415 | `archivoNoValido` | Elegir otra vuelve a la cámara |
+| 413 | `fotoMuyGrande` | Elegir otra vuelve a la cámara |
+| 422 con `imagen_muy_pequena` | Mensaje breve «La foto es muy pequeña para este filtro», sin botones | |
+| Otros códigos | Mensaje breve «No se pudo aplicar el filtro», sin botones | |
+
+En el detalle del historial, Reintentar de un filtro fallido baja la foto original del servidor y la envía de nuevo con el mismo filtro; si falla, muestra los mismos avisos. Guardar descarga el resultado y lo guarda en la galería del teléfono: sin conexión ofrece Reintentar con `sinConexion`; si la persona no da acceso a la galería, el mensaje breve «Permite el acceso a la galería para guardar la foto»; en otro caso, «No se pudo guardar la foto»; y al terminar, «Foto guardada en tu galería».
+
 ## De error a alerta
 La conversión de errores en alertas se hace en un único lugar, `ApiService` (`servicios/api`), a partir de los códigos de respuesta del backend y nunca de sus textos. El servicio lanza un `FalloApi` con el código HTTP, el `codigo` del cuerpo, el `campo` (si lo hay) y el tipo de alerta correspondiente; el controlador lo recibe a través del repositorio y la página muestra la alerta con `AppAlerta`.
 

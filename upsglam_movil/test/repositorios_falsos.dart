@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:upsglam_movil/modelos/fallo_api.dart';
+import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
+import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 
@@ -131,4 +136,125 @@ class SeguidosFalsos implements SeguidosRepositorio {
           actual.seguidores + (seguir == actual.loSigo ? 0 : (seguir ? 1 : -1)),
     );
   }
+}
+
+/// Un procesamiento terminado, con las direcciones que entrega el backend.
+Procesamiento procesamientoLista(
+  String id, {
+  Filtro filtro = Filtro.ups,
+  DateTime? creado,
+}) => Procesamiento(
+  id: id,
+  filtro: filtro,
+  estado: EstadoProcesamiento.lista,
+  creado: creado ?? DateTime(2026, 11, 28, 10),
+  original: 'http://servidor/o/$id.webp?firma=1',
+  originalClave: 'originales/yo-id/$id.webp',
+  resultado: 'http://servidor/r/$id.jpg?firma=1',
+  resultadoClave: 'resultados/yo-id/$id.jpg',
+);
+
+/// Un procesamiento que el servidor no pudo terminar.
+Procesamiento procesamientoFallo(String id, {Filtro filtro = Filtro.media}) =>
+    Procesamiento(
+      id: id,
+      filtro: filtro,
+      estado: EstadoProcesamiento.fallo,
+      creado: DateTime(2026, 11, 28, 9),
+      original: 'http://servidor/o/$id.webp?firma=1',
+      originalClave: 'originales/yo-id/$id.webp',
+      error: 'cola_llena',
+    );
+
+/// Procesamientos y historial en memoria para las pruebas de páginas y
+/// controladores.
+class ProcesamientosFalsos implements ProcesamientoRepositorio {
+  ProcesamientosFalsos({List<Procesamiento>? historial})
+    : historialLista = historial ?? [];
+
+  final List<Procesamiento> historialLista;
+
+  /// Si no es nulo, aplicar y las lecturas fallan con él; con
+  /// [fallosPendientes] solo falla aplicar, esas primeras veces.
+  FalloApi? fallo;
+  int? fallosPendientes;
+
+  /// Si no es nulo, aplicar falla con él, como un error que no es de la API.
+  Object? errorInesperado;
+
+  /// Si no es nulo, el guardado falla con él.
+  Object? falloGuardado;
+  Completer<void>? espera;
+  final aplicados = <({String ruta, Filtro filtro})>[];
+  final guardados = <String>[];
+  final reintentados = <String>[];
+  final paginas = <String?>[];
+  int _siguiente = 0;
+  final _cambios = _Aviso();
+
+  @override
+  Listenable get cambios => _cambios;
+
+  @override
+  Future<Procesamiento> aplicar({
+    required String ruta,
+    required Filtro filtro,
+  }) async {
+    aplicados.add((ruta: ruta, filtro: filtro));
+    try {
+      await espera?.future;
+      if (errorInesperado != null) throw errorInesperado!;
+      if (fallo != null && (fallosPendientes ?? 1) > 0) {
+        if (fallosPendientes != null) fallosPendientes = fallosPendientes! - 1;
+        throw fallo!;
+      }
+      final nuevo = procesamientoLista('n${++_siguiente}', filtro: filtro);
+      historialLista.insert(0, nuevo);
+      return nuevo;
+    } finally {
+      _cambios.avisar();
+    }
+  }
+
+  @override
+  Future<Pagina<Procesamiento>> historial({String? cursor, int? limite}) async {
+    paginas.add(cursor);
+    await espera?.future;
+    if (fallo != null) throw fallo!;
+    final tamano = limite ?? 15;
+    final desde = cursor == null ? 0 : int.parse(cursor);
+    final hasta = (desde + tamano).clamp(0, historialLista.length);
+    return Pagina(
+      elementos: historialLista.sublist(desde, hasta),
+      siguienteCursor: hasta < historialLista.length ? '$hasta' : null,
+      hayMas: hasta < historialLista.length,
+    );
+  }
+
+  @override
+  Future<Procesamiento> procesamiento(String id) async {
+    await espera?.future;
+    if (fallo != null) throw fallo!;
+    return historialLista.firstWhere(
+      (p) => p.id == id,
+      orElse: () => throw const FalloApi(estado: 404, codigo: 'no_encontrado'),
+    );
+  }
+
+  @override
+  Future<Procesamiento> reintentar(Procesamiento procesamiento) async {
+    reintentados.add(procesamiento.id);
+    return aplicar(ruta: 'original.webp', filtro: procesamiento.filtro);
+  }
+
+  @override
+  Future<void> guardarResultado(Procesamiento procesamiento) async {
+    guardados.add(procesamiento.id);
+    await espera?.future;
+    if (falloGuardado != null) throw falloGuardado!;
+  }
+}
+
+class _Aviso extends ChangeNotifier {
+  void avisar() => notifyListeners();
 }

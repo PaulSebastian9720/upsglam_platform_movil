@@ -28,7 +28,9 @@ class PublicacionesRepositorio {
   }) async {
     final id = _datos.nuevoId('n');
     var imagen = ruta;
-    if (!ruta.startsWith('assets/')) {
+    // Una foto ya procesada llega como dirección del servidor: no hay
+    // archivo que copiar.
+    if (!ruta.startsWith('assets/') && !ruta.startsWith('http')) {
       final original = File(ruta);
       imagen = (await original.copy(
         '${original.parent.path}/upsglam_publicacion_$id.webp',

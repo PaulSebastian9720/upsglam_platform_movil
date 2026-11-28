@@ -5,9 +5,12 @@ import 'package:upsglam_movil/app.dart';
 import 'package:upsglam_movil/config/entorno.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
+import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
+import 'package:upsglam_movil/servicios/descarga_service.dart';
+import 'package:upsglam_movil/servicios/galeria_service.dart';
 import 'package:upsglam_movil/servicios/preferencias_service.dart';
 import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
 import 'package:upsglam_movil/tema/tema_controller.dart';
@@ -34,6 +37,11 @@ Future<void> main() async {
       sesion: SesionRepositorio(sesion, api),
       perfiles: PerfilRepositorio(api, sesion),
       seguidos: SeguidosRepositorio(api, sesion),
+      procesamientos: ProcesamientoRepositorio(
+        api,
+        DescargaService(),
+        GaleriaService(),
+      ),
       tema: tema,
     ),
   );

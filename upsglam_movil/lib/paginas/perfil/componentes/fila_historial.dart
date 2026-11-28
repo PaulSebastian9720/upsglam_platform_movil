@@ -40,9 +40,7 @@ class FilaHistorial extends StatelessWidget {
           ),
           child: Row(
             children: [
-              _Miniatura(
-                child: ImagenApp.recurso(p.original, descripcion: 'Original'),
-              ),
+              _Miniatura(child: _original(tema)),
               const SizedBox(width: AppEspacio.s),
               AppIcono(Iconos.flecha, color: tema.colorScheme.onSurfaceVariant),
               const SizedBox(width: AppEspacio.s),
@@ -79,11 +77,28 @@ class FilaHistorial extends StatelessWidget {
     );
   }
 
+  /// La foto original; si no llegó al servidor, un bloque gris.
+  Widget _original(ThemeData tema) {
+    final original = procesamiento.original;
+    if (original == null) {
+      return ColoredBox(color: tema.colorScheme.surfaceContainerHighest);
+    }
+    return ImagenApp.recurso(
+      original,
+      clave: procesamiento.originalClave,
+      descripcion: 'Original',
+    );
+  }
+
   Widget _resultado(ThemeData tema, AppEstados estados) {
     final resultado = procesamiento.resultado;
     if (procesamiento.estado == EstadoProcesamiento.lista &&
         resultado != null) {
-      return ImagenApp.recurso(resultado, descripcion: 'Resultado');
+      return ImagenApp.recurso(
+        resultado,
+        clave: procesamiento.resultadoClave,
+        descripcion: 'Resultado',
+      );
     }
     return ColoredBox(
       color: tema.colorScheme.surfaceContainerHighest,

@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar y los seguidores se leen del backend con paginación por cursor mediante `ListaPaginada`. Las publicaciones, los comentarios y el historial siguen sobre datos de prueba en memoria y su paginación no está implementada. El caché en el teléfono no está implementado.
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos y el historial se leen del backend con paginación por cursor mediante `ListaPaginada`. Las publicaciones y los comentarios siguen sobre datos de prueba en memoria y su paginación no está implementada. El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -47,6 +47,7 @@ Las rutas y los campos coinciden con el [contrato del backend](../../backend/api
 - Descarta por id los elementos ya mostrados. Si una página solo trae elementos repetidos, pide la siguiente en la misma operación. Un cursor igual al que se acaba de usar se trata como el final de la lista.
 - Si falla la primera página, muestra el estado de fallo con la acción de reintentar; si falla una posterior, conserva lo cargado y muestra "Reintentar" al final.
 - Los cambios que una pantalla hace sobre un elemento, como seguir o dejar de seguir, los guarda su controlador y se aplican al construir cada fila; la lista no se vuelve a pedir.
+- Una lista se vuelve a pedir desde el principio con su `ControlListaPaginada`: descarta lo cargado y los cursores, y una página que llega tarde se ignora. Con `enSliver` se coloca dentro de un `CustomScrollView`, como el Historial en la pestaña del perfil.
 
 ## Esquemas
 Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 8601 UTC y los ids como texto.
@@ -76,7 +77,15 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 
 **Avatar.** Se elige de la galería con la misma cadena que las fotos, con una optimización más reducida (regla [11](11-camara.md#optimización)) y se muestra en una vista previa recortada en círculo (regla [05](05-alertas.md#confirmaciones)); solo si la persona elige Usar foto se envía como `multipart/form-data` en la parte `imagen` a `PUT /yo/avatar` mediante `ApiService.subir`. Con Cancelar no se sube nada y se borra la copia temporal. El backend admite hasta 2 MB y la foto ya sale reducida para no superarlo; si aun así responde 413, se muestra la alerta `fotoMuyGrande`; si no es una imagen válida, 415 y `archivoNoValido`. Sin conexión se ofrece reintentar con la misma foto, sin volver a elegirla. Al terminar, la copia temporal se borra.
 
-`imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché. Las métricas de GPU no se envían a la aplicación.
+## Procesamiento e historial
+`ProcesamientoRepositorio` es la única fuente de ambos:
+- **Aplicar un filtro.** `POST /procesamientos` (`multipart/form-data`, partes `imagen` y `filtro`) es síncrono: responde 201 con el procesamiento en estado `lista` o un error. Los controles de los parámetros de cada filtro ([tabla de RuedaFiltro](03-componentes.md#ruedafiltro)) están **No implementados**: la aplicación no envía ningún parámetro y el servidor usa los de por defecto, que devuelve en `parametros`. «Original» no es un filtro del servidor y no se envía. Cada filtro se pide con la foto original, no con el resultado de otro; el resultado reemplaza a la foto en Editar y Publicar recibe su dirección y el id del procesamiento.
+- **Historial.** `GET /historial` por cursor, 15 por página, del más nuevo al más antiguo y con cualquier estado. Cada fila muestra el filtro, el estado, la foto original y el resultado. `GET /procesamientos/{id}` abre el detalle. Una solicitud nueva, también la que falla, vuelve a pedir el historial abierto.
+- **Reintentar** un procesamiento fallido baja el original (`originalUrl`, ya firmado: no lleva token) y lo envía de nuevo con el mismo filtro. Crea un procesamiento nuevo y el fallido se conserva. Sin original en el servidor, no se ofrece.
+- **Guardar** baja `resultadoUrl` a un archivo temporal y lo guarda en la galería con el paquete `gal`, que pide el acceso si hace falta (en Android 11 o posterior no pide ninguno). El archivo temporal se borra siempre.
+- `originalUrl` y `resultadoUrl` pueden ser nulos según el estado; la aplicación lo tolera y muestra un bloque gris.
+
+`imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché: `ImagenApp.recurso` recibe la clave y `ImagenConClave` la usa como identidad de la imagen, de modo que una foto ya descargada se reutiliza aunque llegue con otra firma. Las métricas de GPU no se envían a la aplicación.
 
 ## Caché en el teléfono
 No implementado.

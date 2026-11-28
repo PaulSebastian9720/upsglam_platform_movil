@@ -195,4 +195,124 @@ void main() {
     expect(find.text('fila 7'), findsOneWidget);
     expect(pedidos, [null, 'c2', 'c2']);
   });
+
+  group('recargar', () {
+    testWidgets('descarta lo cargado y pide la primera página otra vez', (
+      tester,
+    ) async {
+      final control = ControlListaPaginada();
+      var version = 0;
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListaPaginada<int>(
+              control: control,
+              cargarPagina: (cursor) async {
+                pedidos.add(cursor);
+                return _pagina([version * 10 + 1, version * 10 + 2]);
+              },
+              id: (n) => '$n',
+              construir: (_, n) => SizedBox(height: 50, child: Text('fila $n')),
+              cargando: (_) => const Text('cargando'),
+              vacia: (_) => const Text('vacía'),
+              fallo: (_, reintentar) => const Text('falló'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('fila 1'), findsOneWidget);
+      version = 1;
+      control.recargar();
+      await tester.pumpAndSettle();
+      // El 1 y el 2 ya no están y el 11 no se descartó como repetido.
+      expect(find.text('fila 1'), findsNothing);
+      expect(find.text('fila 11'), findsOneWidget);
+      expect(pedidos, [null, null]);
+    });
+
+    testWidgets('una página que llega tarde no estropea la lista nueva', (
+      tester,
+    ) async {
+      final control = ControlListaPaginada();
+      final lentas = <Completer<Pagina<int>>>[];
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListaPaginada<int>(
+              control: control,
+              cargarPagina: (cursor) {
+                final c = Completer<Pagina<int>>();
+                lentas.add(c);
+                return c.future;
+              },
+              id: (n) => '$n',
+              construir: (_, n) => SizedBox(height: 50, child: Text('fila $n')),
+              cargando: (_) => const Text('cargando'),
+              vacia: (_) => const Text('vacía'),
+              fallo: (_, reintentar) => const Text('falló'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      control.recargar();
+      await tester.pump();
+      expect(lentas, hasLength(2));
+      // La primera respuesta llega después de recargar y se ignora; la
+      // segunda, con los mismos elementos, se muestra completa.
+      lentas[0].complete(_pagina([1, 2]));
+      await tester.pump();
+      lentas[1].complete(_pagina([1, 2]));
+      await tester.pumpAndSettle();
+      expect(find.text('fila 1'), findsOneWidget);
+      expect(find.text('fila 2'), findsOneWidget);
+    });
+
+    testWidgets('sin la lista en pantalla, recargar no hace nada', (
+      tester,
+    ) async {
+      ControlListaPaginada().recargar();
+    });
+  });
+
+  testWidgets('enSliver se usa dentro de un CustomScrollView', (tester) async {
+    tester.view.physicalSize = const Size(400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              const SliverToBoxAdapter(child: Text('cabecera')),
+              ListaPaginada<int>(
+                enSliver: true,
+                cargarPagina: (cursor) async {
+                  pedidos.add(cursor);
+                  return _pagina([1, 2, 3]);
+                },
+                id: (n) => '$n',
+                construir: (_, n) =>
+                    SizedBox(height: 50, child: Text('fila $n')),
+                cargando: (_) => const Text('cargando'),
+                vacia: (_) => const Text('vacía'),
+                fallo: (_, reintentar) => const Text('falló'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('cabecera'), findsOneWidget);
+    expect(find.text('fila 3'), findsOneWidget);
+    expect(pedidos, [null]);
+  });
 }

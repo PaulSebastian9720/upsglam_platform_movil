@@ -26,6 +26,7 @@ class UpsGlamApp extends StatefulWidget {
     required this.sesion,
     required this.perfiles,
     required this.seguidos,
+    required this.procesamientos,
     this.fotos,
     this.tema,
   });
@@ -37,6 +38,9 @@ class UpsGlamApp extends StatefulWidget {
   /// de la API; las pruebas pasan otros.
   final PerfilRepositorio perfiles;
   final SeguidosRepositorio seguidos;
+
+  /// El procesamiento y el historial también salen del backend.
+  final ProcesamientoRepositorio procesamientos;
 
   /// Solo las pruebas pasan otro.
   final FotosRepositorio? fotos;
@@ -78,7 +82,7 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
       ),
       Provider<PerfilRepositorio>.value(value: widget.perfiles),
       Provider(create: (_) => PublicacionesRepositorio(_datos)),
-      Provider(create: (_) => ProcesamientoRepositorio(_datos)),
+      Provider<ProcesamientoRepositorio>.value(value: widget.procesamientos),
       Provider<SeguidosRepositorio>.value(value: widget.seguidos),
       Provider(create: (_) => ComentariosRepositorio(_datos)),
       ChangeNotifierProvider(
