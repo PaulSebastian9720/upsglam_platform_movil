@@ -8,7 +8,11 @@ import org.springframework.web.reactive.function.client.WebClient;
 import io.netty.channel.ChannelOption;
 import reactor.netty.http.client.HttpClient;
 
-/** {@code WebClient} del servicio de GPU, con el tiempo de conexión explícito. */
+/**
+ * {@code WebClient} del servicio de GPU, con el tiempo de conexión explícito y un límite de memoria
+ * para las respuestas igual al de la imagen más grande que admite Storage (el predeterminado,
+ * 256 KB, rechazaría cualquier resultado).
+ */
 @Configuration
 @EnableConfigurationProperties(GpuPropiedades.class)
 public class GpuConfig {
@@ -20,6 +24,8 @@ public class GpuConfig {
 		return WebClient.builder()
 				.baseUrl(propiedades.url())
 				.clientConnector(new ReactorClientHttpConnector(http))
+				.codecs(codecs -> codecs.defaultCodecs()
+						.maxInMemorySize((int) propiedades.tamanoMaximoResultado().toBytes()))
 				.build();
 	}
 }

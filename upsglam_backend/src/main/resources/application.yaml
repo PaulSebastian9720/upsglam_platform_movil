@@ -40,8 +40,34 @@ upsglam:
   # Servicio de filtros en GPU (docs/backend/servicio-gpu.md). En Docker Compose, GPU_URL es http://gpu:8000.
   gpu:
     url: ${GPU_URL:http://localhost:8000}
-    tiempo-conexion: 2s
+    tiempo-conexion: 5s
     tiempo-salud: 3s
+    # Cubre la cola llena con la máscara de 21x21 en imágenes grandes.
+    tiempo-procesar: 120s
+    tiempo-descarga: 30s
+    # Límite de memoria de una respuesta: el del bucket de resultados.
+    tamano-maximo-resultado: 50MB
+
+  # Catálogo de filtros y parámetros (docs/backend/api.md §6.1), igual al del servicio de GPU.
+  filtros:
+    catalogo:
+      - filtro: media
+        parametros:
+          - { nombre: nivel, tipo: opcion, valores: [bajo, medio, fuerte], defecto: medio }
+      - filtro: nitidez
+        parametros:
+          - { nombre: intensidad, tipo: numero, minimo: 0, maximo: 2, defecto: 1 }
+      - filtro: laplaciano
+        parametros:
+          - { nombre: intensidad, tipo: numero, minimo: 3, maximo: 10, defecto: 6 }
+      - filtro: sobel
+        parametros:
+          - { nombre: direccion, tipo: opcion, valores: [horizontal, vertical, ambas], defecto: ambas }
+      - filtro: relieve
+        parametros:
+          - { nombre: intensidad, tipo: numero, minimo: 0, maximo: 2, defecto: 1 }
+      - filtro: ups
+        parametros: []
 
   # Supabase Storage (docs/base_de_datos/supabase.md). La clave secreta se lee solo en integracion/.
   storage:

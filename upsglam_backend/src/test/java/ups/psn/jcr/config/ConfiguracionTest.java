@@ -13,6 +13,7 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.util.unit.DataSize;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -49,8 +50,11 @@ class ConfiguracionTest {
 	@Test
 	void elServicioDeGpuUsaLocalhostPorDefectoYTiemposExplicitos() {
 		assertThat(gpu.url()).isEqualTo("http://localhost:8000");
-		assertThat(gpu.tiempoConexion()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(gpu.tiempoConexion()).isEqualTo(Duration.ofSeconds(5));
 		assertThat(gpu.tiempoSalud()).isEqualTo(Duration.ofSeconds(3));
+		assertThat(gpu.tiempoProcesar()).isEqualTo(Duration.ofSeconds(120));
+		assertThat(gpu.tiempoDescarga()).isEqualTo(Duration.ofSeconds(30));
+		assertThat(gpu.tamanoMaximoResultado()).isEqualTo(DataSize.ofMegabytes(50));
 	}
 
 	@Test
