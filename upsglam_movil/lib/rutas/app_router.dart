@@ -20,11 +20,13 @@ import 'package:upsglam_movil/paginas/publicar/publicar_page.dart';
 import 'package:upsglam_movil/paginas/registro/registro_page.dart';
 import 'package:upsglam_movil/paginas/seguidores/seguidores_page.dart';
 import 'package:upsglam_movil/rutas/pagina_hoja.dart';
+import 'package:upsglam_movil/rutas/refresco_sesion.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 
 /// Crea las rutas. Las pestañas viven dentro del armazón, con menú; el resto
-/// se abre en el navegador raíz, por encima y sin menú.
-GoRouter crearRouter() {
+/// se abre en el navegador raíz, por encima y sin menú. Sin sesión solo se
+/// entra a login y registro; con sesión se sale de ellos.
+GoRouter crearRouter(RefrescoSesion sesion) {
   final raiz = GlobalKey<NavigatorState>();
 
   GoRoute sobre(
@@ -43,6 +45,14 @@ GoRouter crearRouter() {
   return GoRouter(
     navigatorKey: raiz,
     initialLocation: Rutas.login,
+    refreshListenable: sesion,
+    redirect: (_, estado) {
+      final enAcceso =
+          estado.matchedLocation == Rutas.login ||
+          estado.matchedLocation == Rutas.registro;
+      if (sesion.haySesion) return enAcceso ? Rutas.inicio : null;
+      return enAcceso ? null : Rutas.login;
+    },
     routes: [
       sobre(Rutas.login, const LoginPage()),
       sobre(Rutas.registro, const RegistroPage()),

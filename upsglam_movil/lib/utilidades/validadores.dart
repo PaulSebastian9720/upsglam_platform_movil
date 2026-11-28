@@ -44,6 +44,8 @@ abstract final class Validadores {
       };
 
   static const usuarioOcupado = 'Ese usuario ya existe';
+  static const correoExistente = 'Ese correo ya tiene cuenta';
+  static const credencialesIncorrectas = 'Correo o contraseña incorrectos';
 
   static final _usuario = RegExp(r'^[a-zA-Z0-9._]{3,20}$');
   static const maximoDescripcion = 150;

@@ -7,11 +7,22 @@ import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/configuracion/componentes/fila_opcion.dart';
+import 'package:upsglam_movil/paginas/configuracion/configuracion_controller.dart';
 import 'package:upsglam_movil/paginas/configuracion/componentes/hoja_tema.dart';
 import 'package:upsglam_movil/tema/tema_controller.dart';
 
 class ConfiguracionPage extends StatelessWidget {
   const ConfiguracionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+    create: (_) => ConfiguracionController(context.read()),
+    child: const _ConfiguracionVista(),
+  );
+}
+
+class _ConfiguracionVista extends StatelessWidget {
+  const _ConfiguracionVista();
 
   @override
   Widget build(BuildContext context) {
@@ -59,8 +70,9 @@ class ConfiguracionPage extends StatelessWidget {
                 foregroundColor: tema.colorScheme.error,
                 minimumSize: const Size.fromHeight(AppMedida.toque),
               ),
-              // Aún no hay sesión que cerrar: solo vuelve a la entrada.
-              onPressed: () => context.go(Rutas.login),
+              // Al cerrarse la sesión, las rutas llevan a la entrada.
+              onPressed: () =>
+                  context.read<ConfiguracionController>().cerrarSesion(),
               child: const Text('Cerrar sesión'),
             ),
           ],

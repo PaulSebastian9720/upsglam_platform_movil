@@ -8,6 +8,8 @@ import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
+import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
+import 'package:upsglam_movil/rutas/refresco_sesion.dart';
 import 'package:upsglam_movil/rutas/app_router.dart';
 import 'package:upsglam_movil/servicios/camara_service.dart';
 import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
@@ -19,7 +21,10 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/tema/tema_controller.dart';
 
 class UpsGlamApp extends StatefulWidget {
-  const UpsGlamApp({super.key, this.fotos, this.tema});
+  const UpsGlamApp({super.key, required this.sesion, this.fotos, this.tema});
+
+  /// Ya iniciada en `main`, con la sesión guardada.
+  final SesionRepositorio sesion;
 
   /// Solo las pruebas pasan otro.
   final FotosRepositorio? fotos;
@@ -32,11 +37,13 @@ class UpsGlamApp extends StatefulWidget {
 }
 
 class _UpsGlamAppState extends State<UpsGlamApp> {
-  final _router = crearRouter();
+  late final _refresco = RefrescoSesion(widget.sesion);
+  late final _router = crearRouter(_refresco);
 
   @override
   void dispose() {
     _router.dispose();
+    _refresco.dispose();
     super.dispose();
   }
 
@@ -46,6 +53,7 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
+      Provider<SesionRepositorio>.value(value: widget.sesion),
       Provider<FotosRepositorio>(
         create: (_) =>
             widget.fotos ??

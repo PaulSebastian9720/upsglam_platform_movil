@@ -12,13 +12,13 @@ Todas las alertas se muestran con el componente `AppAlerta`. Ninguna otra parte 
 | fotoMuyGrande | La foto es muy grande | alerta_tamano | Elegir otra |
 | servidorOcupado | Hay mucha gente aplicando filtros | alerta_espera | Reintentar |
 | filtrosNoDisponibles | Los filtros no están disponibles | alerta | Reintentar |
-| sinConexion (no implementado) | No hay conexión | alerta | Reintentar |
+| sinConexion | No hay conexión | alerta | Reintentar |
 | eliminarPublicacion | ¿Eliminar esta publicación? | eliminar | Eliminar |
 
 ## De error a alerta
-La conversión de errores en alertas se hace en un único lugar, `servicios/api`, a partir de los códigos de respuesta del backend y nunca de sus textos. El servicio de API no está implementado.
+La conversión de errores en alertas se hace en un único lugar, `ApiService` (`servicios/api`), a partir de los códigos de respuesta del backend y nunca de sus textos. El servicio lanza un `FalloApi` con el código HTTP, el `codigo` del cuerpo, el `campo` (si lo hay) y el tipo de alerta correspondiente; el controlador lo recibe a través del repositorio y la página muestra la alerta con `AppAlerta`.
 
-Códigos HTTP (pendiente de definición con el backend):
+Códigos HTTP, según el [contrato del backend](../../backend/api.md):
 
 | Respuesta | Tipo |
 |---|---|
@@ -28,7 +28,8 @@ Códigos HTTP (pendiente de definición con el backend):
 | 503 | filtrosNoDisponibles |
 | Sin red o tiempo agotado | sinConexion |
 | 401 | Ninguna; se gestiona en la [sesión](07-sesion-y-token.md) |
-| 400 o 422 de un campo | Error bajo el campo |
+| 400 o 422 con `campo` | Error bajo ese campo |
+| Otros códigos de error | Sin alerta definida; el controlador decide el aviso |
 
 ## Cuándo no usar alerta
 - Dato mal escrito: se muestra el error bajo el campo.

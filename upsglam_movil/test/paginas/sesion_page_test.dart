@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:upsglam_movil/app.dart';
+import 'package:upsglam_movil/componentes/app_alerta.dart';
+import 'package:upsglam_movil/modelos/fallo_sesion.dart';
+import 'package:upsglam_movil/paginas/configuracion/configuracion_page.dart';
+import 'package:upsglam_movil/paginas/inicio/inicio_page.dart';
+import 'package:upsglam_movil/paginas/login/login_page.dart';
+import 'package:upsglam_movil/paginas/registro/registro_page.dart';
+import 'package:upsglam_movil/rutas/rutas.dart';
+
+import '../fotos_falsas.dart';
+import '../sesion_falsa.dart';
+
+void main() {
+  late SesionFalsa sesion;
+
+  Future<void> abrir(WidgetTester tester, {bool conSesion = false}) async {
+    sesion = SesionFalsa(conSesion: conSesion);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(UpsGlamApp(sesion: sesion, fotos: FotosFalsas()));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> irA(WidgetTester tester, String ruta) async {
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go(ruta);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> iniciar(WidgetTester tester) async {
+    final campos = find.byType(TextFormField);
+    await tester.enterText(campos.first, 'ana@correo.com');
+    await tester.enterText(campos.last, 'Clave123!');
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> llenarRegistro(WidgetTester tester) async {
+    final campos = find.byType(TextFormField);
+    await tester.enterText(campos.at(0), 'Ana Paz');
+    await tester.enterText(campos.at(1), 'ana@correo.com');
+    await tester.enterText(campos.at(2), 'ana_p');
+    await tester.enterText(campos.at(3), 'Clave123!');
+    await tester.enterText(campos.at(4), 'Clave123!');
+    await tester.tap(find.text('Crear cuenta').last);
+    await tester.pumpAndSettle();
+  }
+
+  group('rutas', () {
+    testWidgets('sin sesión empieza en login y no deja entrar a Inicio', (
+      tester,
+    ) async {
+      await abrir(tester);
+      expect(find.byType(LoginPage), findsOneWidget);
+      await irA(tester, Rutas.inicio);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(InicioPage), findsNothing);
+      await irA(tester, Rutas.configuracion);
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
+    testWidgets('con sesión guardada empieza en Inicio y sale de login', (
+      tester,
+    ) async {
+      await abrir(tester, conSesion: true);
+      expect(find.byType(InicioPage), findsOneWidget);
+      await irA(tester, Rutas.login);
+      expect(find.byType(InicioPage), findsOneWidget);
+      await irA(tester, Rutas.registro);
+      expect(find.byType(InicioPage), findsOneWidget);
+    });
+
+    testWidgets('al iniciar sesión las rutas llevan a Inicio', (tester) async {
+      await abrir(tester);
+      await iniciar(tester);
+      expect(find.byType(InicioPage), findsOneWidget);
+      expect(sesion.ultimoCorreo, 'ana@correo.com');
+    });
+
+    testWidgets('cerrar sesión vuelve a login', (tester) async {
+      await abrir(tester, conSesion: true);
+      await irA(tester, Rutas.configuracion);
+      expect(find.byType(ConfiguracionPage), findsOneWidget);
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+      expect(sesion.cierres, 1);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(ConfiguracionPage), findsNothing);
+    });
+  });
+
+  group('login', () {
+    testWidgets('el error de credenciales sale bajo la contraseña', (
+      tester,
+    ) async {
+      await abrir(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.credencialesIncorrectas);
+      final antes = tester.getTopLeft(find.text('Iniciar sesión'));
+      await iniciar(tester);
+      expect(find.text('Correo o contraseña incorrectos'), findsOneWidget);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Iniciar sesión')), antes);
+      // Al cambiar la contraseña, el error desaparece.
+      await tester.enterText(find.byType(TextFormField).last, 'Otra123!');
+      await tester.tap(find.byType(TextFormField).first);
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('Correo o contraseña incorrectos'), findsNothing);
+    });
+
+    testWidgets('sin conexión muestra la alerta y Reintentar repite', (
+      tester,
+    ) async {
+      await abrir(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.sinConexion);
+      await iniciar(tester);
+      expect(find.byType(AppAlerta), findsOneWidget);
+      expect(find.text('No hay conexión'), findsOneWidget);
+      sesion.fallo = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(sesion.intentos, 2);
+      expect(find.byType(InicioPage), findsOneWidget);
+    });
+
+    testWidgets('con campos vacíos no se envía nada', (tester) async {
+      await abrir(tester);
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+      expect(sesion.intentos, 0);
+      expect(find.text('Escribe tu contraseña'), findsOneWidget);
+    });
+  });
+
+  group('registro', () {
+    Future<void> abrirRegistro(WidgetTester tester) async {
+      await abrir(tester);
+      await tester.tap(find.text('Crear cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RegistroPage), findsOneWidget);
+    }
+
+    testWidgets('crea la cuenta y entra a Inicio', (tester) async {
+      await abrirRegistro(tester);
+      await llenarRegistro(tester);
+      expect(sesion.ultimoNombre, 'Ana Paz');
+      expect(sesion.ultimoUsuario, 'ana_p');
+      expect(find.byType(InicioPage), findsOneWidget);
+    });
+
+    testWidgets('correo existente se muestra bajo el correo', (tester) async {
+      await abrirRegistro(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.correoExistente);
+      await llenarRegistro(tester);
+      expect(find.text('Ese correo ya tiene cuenta'), findsOneWidget);
+      expect(find.text('Ese usuario ya existe'), findsNothing);
+      expect(find.byType(RegistroPage), findsOneWidget);
+    });
+
+    testWidgets('usuario ocupado se muestra bajo el usuario', (tester) async {
+      await abrirRegistro(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.usuarioOcupado);
+      await llenarRegistro(tester);
+      expect(find.text('Ese usuario ya existe'), findsOneWidget);
+      expect(find.text('Ese correo ya tiene cuenta'), findsNothing);
+      expect(find.byType(RegistroPage), findsOneWidget);
+    });
+
+    testWidgets('sin conexión muestra la alerta', (tester) async {
+      await abrirRegistro(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.sinConexion);
+      await llenarRegistro(tester);
+      expect(find.byType(AppAlerta), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppAlerta), findsNothing);
+      expect(sesion.intentos, 1);
+    });
+  });
+}

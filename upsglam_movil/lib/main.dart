@@ -2,16 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:upsglam_movil/app.dart';
+import 'package:upsglam_movil/config/entorno.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
+import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
 import 'package:upsglam_movil/servicios/preferencias_service.dart';
+import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
 import 'package:upsglam_movil/tema/tema_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final faltantes = Entorno.faltantes;
+  if (faltantes.isNotEmpty) {
+    throw StateError(
+      'Faltan variables al compilar con --dart-define: ${faltantes.join(', ')}',
+    );
+  }
   // Todas las pantallas están diseñadas en vertical.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // El tema guardado se lee antes, para no mostrar uno y cambiar al otro.
   final tema = TemaController(PreferenciasRepositorio(PreferenciasService()));
   await tema.cargar();
-  runApp(UpsGlamApp(tema: tema));
+  // La sesión guardada se recupera y renueva antes de elegir la primera
+  // pantalla.
+  final sesion = await SesionService.iniciar();
+  runApp(
+    UpsGlamApp(
+      sesion: SesionRepositorio(sesion, ApiService(sesion)),
+      tema: tema,
+    ),
+  );
 }

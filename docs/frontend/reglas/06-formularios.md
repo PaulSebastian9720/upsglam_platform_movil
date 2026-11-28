@@ -36,13 +36,17 @@
 - Las validaciones se definen en `utilidades/`, no en las páginas.
 
 ## Errores del servidor
-No implementado: la aplicación aún no se conecta con Supabase ni con el backend.
+El error llega del servidor por su código, nunca por su texto, y se muestra mientras el campo conserve el valor rechazado. Los tres casos de la tabla están implementados.
 
 | Caso | Dónde | Mensaje |
 |---|---|---|
 | Correo ya registrado | Bajo correo | Ese correo ya tiene cuenta |
 | Usuario ocupado | Bajo usuario | Ese usuario ya existe |
 | Credenciales incorrectas | Bajo contraseña | Correo o contraseña incorrectos |
+
+- Antes de crear la cuenta se consulta `GET /usuarios/disponible`; si el usuario está ocupado, no se llama a Supabase.
+- Sin conexión se muestra la alerta `sinConexion`; Reintentar repite el envío.
+- Un error sin campo ni alerta definida (por ejemplo, el límite de solicitudes de Supabase) se avisa con un mensaje breve, sin botones. **Pendiente de definición:** el aviso para este caso.
 
 ## Teclado
 - El campo activo permanece visible: la página se desplaza en lugar de comprimirse.

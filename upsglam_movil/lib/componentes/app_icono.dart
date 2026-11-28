@@ -20,6 +20,8 @@ enum Iconos {
   flashApagado('flash_apagado'),
   alerta,
   alertaArchivo('alerta_archivo'),
+  alertaTamano('alerta_tamano'),
+  alertaEspera('alerta_espera'),
   ajustes,
   tema,
   publicaciones,

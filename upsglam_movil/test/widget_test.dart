@@ -10,6 +10,7 @@ import 'package:upsglam_movil/paginas/editar/editar_page.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 
 import 'fotos_falsas.dart';
+import 'sesion_falsa.dart';
 import 'package:upsglam_movil/componentes/barra_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/paginas/camara/camara_page.dart';
@@ -21,7 +22,11 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 
 void main() {
   late FotosFalsas fotos;
-  setUp(() => fotos = FotosFalsas());
+  late SesionFalsa sesion;
+  setUp(() {
+    fotos = FotosFalsas();
+    sesion = SesionFalsa();
+  });
 
   Future<void> abrir(
     WidgetTester tester, {
@@ -30,12 +35,15 @@ void main() {
     tester.view.physicalSize = tam;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(UpsGlamApp(fotos: fotos));
+    await tester.pumpWidget(UpsGlamApp(sesion: sesion, fotos: fotos));
     await tester.pumpAndSettle();
   }
 
   Future<void> entrar(WidgetTester tester) async {
     await abrir(tester);
+    final campos = find.byType(TextFormField);
+    await tester.enterText(campos.first, 'ana@correo.com');
+    await tester.enterText(campos.last, 'Clave123!');
     await tester.tap(find.text('Iniciar sesión'));
     await tester.pumpAndSettle();
   }

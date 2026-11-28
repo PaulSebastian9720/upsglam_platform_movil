@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
@@ -16,7 +17,7 @@ class LoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (_) => LoginController(),
+    create: (_) => LoginController(context.read()),
     child: const _LoginVista(),
   );
 }
@@ -29,8 +30,20 @@ class _LoginVista extends StatefulWidget {
 }
 
 class _LoginVistaState extends State<_LoginVista> {
+  final _formulario = GlobalKey<FormState>();
   final _correo = TextEditingController();
   final _clave = TextEditingController();
+
+  /// El último par de correo y contraseña que el servidor rechazó.
+  String? _rechazado;
+
+  String _par() => '${_correo.text.trim().toLowerCase()}\n${_clave.text}';
+
+  String? _validarClave(String? valor) =>
+      Validadores.claveObligatoria(valor) ??
+      (_rechazado != null && _par() == _rechazado
+          ? Validadores.credencialesIncorrectas
+          : null);
 
   @override
   void dispose() {
@@ -40,8 +53,30 @@ class _LoginVistaState extends State<_LoginVista> {
   }
 
   Future<void> _entrar() async {
-    final pasa = await context.read<LoginController>().entrar();
-    if (pasa && mounted) context.go(Rutas.inicio);
+    FocusScope.of(context).unfocus();
+    if (!_formulario.currentState!.validate()) return;
+    final resultado = await context.read<LoginController>().entrar(
+      correo: _correo.text,
+      clave: _clave.text,
+    );
+    if (!mounted) return;
+    switch (resultado) {
+      case ResultadoLogin.entro:
+        break; // las rutas llevan a Inicio al abrirse la sesión
+      case ResultadoLogin.credencialesIncorrectas:
+        // El error aparece bajo la contraseña, sin mover nada.
+        _rechazado = _par();
+        _formulario.currentState!.validate();
+      case ResultadoLogin.sinConexion:
+        final otra = await AppAlerta.mostrar(context, TipoAlerta.sinConexion);
+        if (otra && mounted) await _entrar();
+      case ResultadoLogin.fallo:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo iniciar sesión')),
+        );
+      case null:
+        break;
+    }
   }
 
   @override
@@ -78,30 +113,35 @@ class _LoginVistaState extends State<_LoginVista> {
                             ),
                             const SizedBox(height: AppEspacio.l),
                             AutofillGroup(
-                              child: Column(
-                                children: [
-                                  CampoTexto(
-                                    etiqueta: 'Correo',
-                                    pista: 'nombre@correo.com',
-                                    controlador: _correo,
-                                    validador: Validadores.correo,
-                                    teclado: TextInputType.emailAddress,
-                                    autocompletar: const [AutofillHints.email],
-                                  ),
-                                  const SizedBox(height: AppEspacio.s),
-                                  CampoTexto(
-                                    etiqueta: 'Contraseña',
-                                    pista: 'Tu contraseña',
-                                    controlador: _clave,
-                                    validador: Validadores.claveObligatoria,
-                                    esClave: true,
-                                    accion: TextInputAction.done,
-                                    autocompletar: const [
-                                      AutofillHints.password,
-                                    ],
-                                    alEnviar: _entrar,
-                                  ),
-                                ],
+                              child: Form(
+                                key: _formulario,
+                                child: Column(
+                                  children: [
+                                    CampoTexto(
+                                      etiqueta: 'Correo',
+                                      pista: 'nombre@correo.com',
+                                      controlador: _correo,
+                                      validador: Validadores.correo,
+                                      teclado: TextInputType.emailAddress,
+                                      autocompletar: const [
+                                        AutofillHints.email,
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppEspacio.s),
+                                    CampoTexto(
+                                      etiqueta: 'Contraseña',
+                                      pista: 'Tu contraseña',
+                                      controlador: _clave,
+                                      validador: _validarClave,
+                                      esClave: true,
+                                      accion: TextInputAction.done,
+                                      autocompletar: const [
+                                        AutofillHints.password,
+                                      ],
+                                      alEnviar: _entrar,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: AppEspacio.s),

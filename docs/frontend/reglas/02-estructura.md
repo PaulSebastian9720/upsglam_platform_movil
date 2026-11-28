@@ -8,12 +8,12 @@ Por el tamaño del proyecto se tomaron tres decisiones: las páginas se organiza
 lib/
   main.dart              arranque
   app.dart               MaterialApp, tema y proveedores
-  config/                direcciones y claves públicas del entorno (no implementado)
+  config/                entorno.dart: direcciones y claves públicas del entorno
   tema/                  app_theme.dart (único lugar de colores y medidas) y tema_controller.dart (modo elegido)
   rutas/                 navegación
   modelos/               un archivo por modelo: perfil, autor, publicacion, comentario, procesamiento, filtro, foto
-  servicios/             un archivo por servicio: camara, galeria, imagen, preferencias, datos_prueba
-  repositorios/          un archivo por dato: publicaciones, comentarios, perfil, procesamiento, seguidos, fotos
+  servicios/             un archivo por servicio: camara, galeria, imagen, preferencias, datos_prueba; sesion/ (SesionService) y api/ (ApiService) en carpetas propias
+  repositorios/          un archivo por dato: sesion, publicaciones, comentarios, perfil, procesamiento, seguidos, fotos
   componentes/           un archivo por pieza reutilizable en dos o más páginas
   paginas/<pagina>/      la página, su controlador y sus piezas propias
   utilidades/            validadores y formatos

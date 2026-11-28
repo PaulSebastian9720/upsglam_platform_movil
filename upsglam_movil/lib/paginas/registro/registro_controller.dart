@@ -1,33 +1,64 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
+import 'package:upsglam_movil/modelos/fallo_sesion.dart';
+import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 
-enum ResultadoRegistro { creada, usuarioOcupado, fallo }
+enum ResultadoRegistro {
+  creada,
+  correoExistente,
+  usuarioOcupado,
+  sinConexion,
+  fallo,
+}
 
 class RegistroController extends ChangeNotifier {
-  RegistroController(this._perfiles);
+  RegistroController(this._sesion);
 
-  final PerfilRepositorio _perfiles;
+  final SesionRepositorio _sesion;
 
   bool _cargando = false;
   bool get cargando => _cargando;
 
-  /// Aún no hay Supabase: comprueba que el usuario no exista y deja pasar.
-  /// Aquí se creará la cuenta con nombre, usuario, correo y contraseña.
-  Future<ResultadoRegistro?> crear({required String usuario}) async {
-    if (_cargando) return null; // un doble toque no envía dos veces
+  bool _cerrado = false;
+
+  /// Nulo si ya hay un intento en curso: un doble toque no envía dos veces.
+  /// Al crearse la cuenta se abre la sesión y las rutas llevan a Inicio.
+  Future<ResultadoRegistro?> crear({
+    required String nombre,
+    required String usuario,
+    required String correo,
+    required String clave,
+  }) async {
+    if (_cargando) return null;
     _cargando = true;
     notifyListeners();
     try {
-      final libre = await _perfiles.usuarioDisponible(usuario);
-      return libre
-          ? ResultadoRegistro.creada
-          : ResultadoRegistro.usuarioOcupado;
+      await _sesion.crearCuenta(
+        nombre: nombre,
+        usuario: usuario,
+        correo: correo,
+        clave: clave,
+      );
+      return ResultadoRegistro.creada;
+    } on FalloSesion catch (e) {
+      return switch (e.tipo) {
+        TipoFalloSesion.correoExistente => ResultadoRegistro.correoExistente,
+        TipoFalloSesion.usuarioOcupado => ResultadoRegistro.usuarioOcupado,
+        TipoFalloSesion.sinConexion => ResultadoRegistro.sinConexion,
+        _ => ResultadoRegistro.fallo,
+      };
     } catch (_) {
       return ResultadoRegistro.fallo;
     } finally {
       _cargando = false;
-      notifyListeners();
+      // Al crearse la cuenta, la página pudo cerrarse antes de terminar.
+      if (!_cerrado) notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _cerrado = true;
+    super.dispose();
   }
 }

@@ -39,12 +39,4 @@ class PerfilRepositorio {
     _datos.perfiles[miId] = nuevo;
     return nuevo;
   }
-
-  /// El usuario no se puede repetir, sin importar mayúsculas.
-  Future<bool> usuarioDisponible(String usuario) async {
-    final buscado = usuario.trim().toLowerCase();
-    return _datos.perfiles.values.every(
-      (p) => p.usuario.toLowerCase() != buscado,
-    );
-  }
 }

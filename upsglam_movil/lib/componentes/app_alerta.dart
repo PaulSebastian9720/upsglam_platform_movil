@@ -10,6 +10,18 @@ enum TipoAlerta {
     Iconos.alertaArchivo,
     'Elegir otra',
   ),
+  fotoMuyGrande('La foto es muy grande', Iconos.alertaTamano, 'Elegir otra'),
+  servidorOcupado(
+    'Hay mucha gente aplicando filtros',
+    Iconos.alertaEspera,
+    'Reintentar',
+  ),
+  filtrosNoDisponibles(
+    'Los filtros no están disponibles',
+    Iconos.alerta,
+    'Reintentar',
+  ),
+  sinConexion('No hay conexión', Iconos.alerta, 'Reintentar'),
   eliminarPublicacion(
     '¿Eliminar esta publicación?',
     Iconos.eliminar,
