@@ -14,7 +14,9 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 /// - Si una página falla, conserva lo cargado y ofrece reintentar esa página.
 ///
 /// Con [enSliver] se usa dentro de un `CustomScrollView`, junto a otros
-/// slivers, en vez de ocupar su propio desplazamiento.
+/// slivers, en vez de ocupar su propio desplazamiento. Con [cuadricula] los
+/// elementos se acomodan en una cuadrícula en vez de en filas; solo es
+/// posible dentro de un sliver.
 class ListaPaginada<T> extends StatefulWidget {
   const ListaPaginada({
     super.key,
@@ -26,8 +28,12 @@ class ListaPaginada<T> extends StatefulWidget {
     required this.fallo,
     this.relleno,
     this.enSliver = false,
+    this.cuadricula,
     this.control,
-  });
+  }) : assert(
+         cuadricula == null || enSliver,
+         'La cuadrícula solo existe como sliver',
+       );
 
   /// Pide la página que sigue a [cursor]; el cursor es nulo en la primera.
   final Future<Pagina<T>> Function(String? cursor) cargarPagina;
@@ -51,6 +57,10 @@ class ListaPaginada<T> extends StatefulWidget {
   /// Se construye como un sliver para ponerlo dentro de un
   /// `CustomScrollView`.
   final bool enSliver;
+
+  /// Cómo se reparten los elementos en una cuadrícula. Los avisos de página
+  /// nueva ocupan todo el ancho, debajo de las celdas.
+  final SliverGridDelegate? cuadricula;
 
   /// Permite volver a pedir la lista desde la primera página.
   final ControlListaPaginada? control;
@@ -164,7 +174,16 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
     );
     return PagingListener<String, T>(
       controller: _control,
-      builder: (context, estado, pedir) => widget.enSliver
+      builder: (context, estado, pedir) => widget.cuadricula != null
+          ? PagedSliverGrid<String, T>(
+              state: estado,
+              fetchNextPage: pedir,
+              builderDelegate: delegado,
+              gridDelegate: widget.cuadricula!,
+              showNewPageProgressIndicatorAsGridChild: false,
+              showNewPageErrorIndicatorAsGridChild: false,
+            )
+          : widget.enSliver
           ? PagedSliverList<String, T>(
               state: estado,
               fetchNextPage: pedir,

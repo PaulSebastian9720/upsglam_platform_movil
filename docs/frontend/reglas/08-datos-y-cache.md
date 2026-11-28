@@ -1,12 +1,12 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos y el historial se leen del backend con paginación por cursor mediante `ListaPaginada`. Las publicaciones y los comentarios siguen sobre datos de prueba en memoria y su paginación no está implementada. El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. El tiempo real de los me gusta y los comentarios **No está implementado**: los contadores se actualizan al volver a pedir los datos. El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
 - Las listas se construyen a medida que se muestran, con constructores perezosos ([fuente](https://docs.flutter.dev/cookbook/lists/long-lists)).
 - No se usa el gesto de deslizar hacia abajo para actualizar. Las pantallas se recargan al volver de otra que pudo cambiar sus datos, o cuando el repositorio notifica un cambio (publicar, editar o eliminar).
-- Los cambios propios, como dar me gusta o comentar, se reflejan de inmediato y se revierten si el servidor responde con error.
+- Los cambios propios, como dar me gusta o cambiar la privacidad, se reflejan de inmediato y se revierten si el servidor responde con error. Mientras un me gusta está en camino, otro toque sobre la misma publicación no envía nada. Al responder el servidor, el total queda como lo cuenta el servidor.
 
 ## Paginación
 La paginación es por cursor y no por número de página, para que una publicación nueva no provoque elementos repetidos ni omitidos mientras se recorre la lista. El orden es por fecha y luego por id, de forma descendente.
@@ -47,7 +47,7 @@ Las rutas y los campos coinciden con el [contrato del backend](../../backend/api
 - Descarta por id los elementos ya mostrados. Si una página solo trae elementos repetidos, pide la siguiente en la misma operación. Un cursor igual al que se acaba de usar se trata como el final de la lista.
 - Si falla la primera página, muestra el estado de fallo con la acción de reintentar; si falla una posterior, conserva lo cargado y muestra "Reintentar" al final.
 - Los cambios que una pantalla hace sobre un elemento, como seguir o dejar de seguir, los guarda su controlador y se aplican al construir cada fila; la lista no se vuelve a pedir.
-- Una lista se vuelve a pedir desde el principio con su `ControlListaPaginada`: descarta lo cargado y los cursores, y una página que llega tarde se ignora. Con `enSliver` se coloca dentro de un `CustomScrollView`, como el Historial en la pestaña del perfil.
+- Una lista se vuelve a pedir desde el principio con su `ControlListaPaginada`: descarta lo cargado y los cursores, y una página que llega tarde se ignora. Con `enSliver` se coloca dentro de un `CustomScrollView`, como el Historial en la pestaña del perfil. Con `cuadricula` los elementos se reparten en una cuadrícula (la de 3 columnas de las publicaciones) y los avisos de página nueva ocupan todo el ancho, debajo de las celdas.
 
 ## Esquemas
 Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 8601 UTC y los ids como texto.
@@ -76,6 +76,16 @@ Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 860
 En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluye en el perfil propio y tampoco se puede cambiar. `nombre` (completo) y `descripcion` son editables. `avatarUrl` es nulo mientras la persona no haya subido una foto. El modelo `Perfil` lo expone como `avatar`.
 
 **Avatar.** Se elige de la galería con la misma cadena que las fotos, con una optimización más reducida (regla [11](11-camara.md#optimización)) y se muestra en una vista previa recortada en círculo (regla [05](05-alertas.md#confirmaciones)); solo si la persona elige Usar foto se envía como `multipart/form-data` en la parte `imagen` a `PUT /yo/avatar` mediante `ApiService.subir`. Con Cancelar no se sube nada y se borra la copia temporal. El backend admite hasta 2 MB y la foto ya sale reducida para no superarlo; si aun así responde 413, se muestra la alerta `fotoMuyGrande`; si no es una imagen válida, 415 y `archivoNoValido`. Sin conexión se ofrece reintentar con la misma foto, sin volver a elegirla. Al terminar, la copia temporal se borra.
+
+## Publicaciones, me gusta y comentarios
+`PublicacionesRepositorio` y `ComentariosRepositorio` son la única fuente de estos datos; los errores llegan como `FalloApi`.
+- **Publicar.** `POST /publicaciones` recibe `procesamientoId`, `texto` y `privada` (falso: la pantalla Publicar no tiene el interruptor). La foto no se vuelve a subir: el servidor publica el resultado del procesamiento. Solo se puede publicar una foto con un filtro aplicado por el servidor; con «Original» no existe procesamiento, de modo que Publicar en Editar avisa «Elige un filtro para publicar» y no avanza. Si la foto ya estaba publicada (409 `ya_publicado`), se avisa «Esta foto ya está publicada»; sin conexión se ofrece reintentar con la misma foto y el mismo texto; en otro caso, «No se pudo publicar». Al publicar, Inicio y el perfil vuelven a pedir su lista.
+- **Inicio.** `GET /publicaciones`, 10 por página. Solo trae las públicas, también para su autor; las privadas se ven en el perfil propio.
+- **Perfil propio, perfil de otra persona y Mis publicaciones.** `GET /usuarios/{id}/publicaciones`, 18 por página, en una cuadrícula de 3 columnas. Las privadas solo aparecen en las de la propia cuenta.
+- **Ver, editar y eliminar.** `GET`, `PATCH` y `DELETE /publicaciones/{id}`. Guardar en Editar publicación envía en una sola petición solo lo que cambió (texto, privacidad o ambos); un texto vacío borra el anterior. Cambiar la privacidad desde la cuadrícula de Mis publicaciones se ve al instante y se deshace si falla. Editar o eliminar vuelve a pedir Inicio, el perfil y Mis publicaciones.
+- **Me gusta.** `PUT` y `DELETE /publicaciones/{id}/me-gusta`, idempotentes; responden `meGusta` y `meGustaMio`. El repositorio publica cada me gusta confirmado en `meGustas`, y Inicio lo aplica a su tarjeta, de modo que un me gusta dado desde Ver publicación se ve al volver a Inicio sin volver a pedir la lista.
+- **Comentarios.** `GET /publicaciones/{id}/comentarios`, 20 por página, del más antiguo al más nuevo; `POST` con `texto` (de 1 a 300 caracteres). Un comentario propio nuevo se muestra al final de la lista, junto al campo de escribir, y si el servidor lo rechaza o no hay conexión, el texto se conserva y se avisa con «No se pudo enviar el comentario» en rojo sobre el campo de escribir, dentro de la hoja (un aviso de la pantalla de atrás quedaría tapado por ella); el aviso desaparece al editar el texto o al enviar de nuevo. La aplicación no ofrece eliminar comentarios: `DELETE /comentarios/{id}` está en el repositorio, pero la pantalla **Pendiente de definición**.
+- Las publicaciones traen `imagenClave`, que se usa como clave de caché de la foto igual que en el historial.
 
 ## Procesamiento e historial
 `ProcesamientoRepositorio` es la única fuente de ambos:

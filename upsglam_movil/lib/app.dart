@@ -12,7 +12,6 @@ import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 import 'package:upsglam_movil/rutas/refresco_sesion.dart';
 import 'package:upsglam_movil/rutas/app_router.dart';
 import 'package:upsglam_movil/servicios/camara_service.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
 import 'package:upsglam_movil/servicios/galeria_service.dart';
 import 'package:upsglam_movil/servicios/imagen_service.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
@@ -27,6 +26,8 @@ class UpsGlamApp extends StatefulWidget {
     required this.perfiles,
     required this.seguidos,
     required this.procesamientos,
+    required this.publicaciones,
+    required this.comentarios,
     this.fotos,
     this.tema,
   });
@@ -41,6 +42,10 @@ class UpsGlamApp extends StatefulWidget {
 
   /// El procesamiento y el historial también salen del backend.
   final ProcesamientoRepositorio procesamientos;
+
+  /// Las publicaciones, los me gusta y los comentarios también.
+  final PublicacionesRepositorio publicaciones;
+  final ComentariosRepositorio comentarios;
 
   /// Solo las pruebas pasan otro.
   final FotosRepositorio? fotos;
@@ -63,10 +68,6 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
     super.dispose();
   }
 
-  // Una sola fuente de datos de prueba para los repositorios que aún no usan
-  // la API.
-  final _datos = DatosPruebaService();
-
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
@@ -81,10 +82,10 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
             ),
       ),
       Provider<PerfilRepositorio>.value(value: widget.perfiles),
-      Provider(create: (_) => PublicacionesRepositorio(_datos)),
+      Provider<PublicacionesRepositorio>.value(value: widget.publicaciones),
       Provider<ProcesamientoRepositorio>.value(value: widget.procesamientos),
       Provider<SeguidosRepositorio>.value(value: widget.seguidos),
-      Provider(create: (_) => ComentariosRepositorio(_datos)),
+      Provider<ComentariosRepositorio>.value(value: widget.comentarios),
       ChangeNotifierProvider(
         create: (_) =>
             widget.tema ??

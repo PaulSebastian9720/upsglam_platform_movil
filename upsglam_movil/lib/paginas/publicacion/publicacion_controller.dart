@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 
@@ -13,6 +14,7 @@ class PublicacionController extends ChangeNotifier {
   bool _cargando = false;
   bool _fallo = false;
   bool _noExiste = false;
+  bool _enviando = false;
   bool _viva = true;
 
   /// Nula mientras llega por primera vez.
@@ -36,8 +38,12 @@ class PublicacionController extends ChangeNotifier {
         _publicacion = nueva;
         _noExiste = false;
       });
-    } on StateError {
-      // Así responde hoy el repositorio cuando la publicación ya no está.
+    } on FalloApi catch (e) {
+      if (e.estado != 404) {
+        _cambiar(() => _fallo = true);
+        return;
+      }
+      // Ya no existe o dejó de ser visible para mí.
       _cambiar(() {
         _publicacion = null;
         _noExiste = true;
@@ -49,10 +55,12 @@ class PublicacionController extends ChangeNotifier {
     }
   }
 
-  /// Se ve al instante; si no se guarda, vuelve a como estaba.
+  /// Se ve al instante; si el servidor responde con error, vuelve a como
+  /// estaba. Con la respuesta, el total queda como lo cuenta el servidor.
   Future<void> alternarMeGusta() async {
     final antes = _publicacion;
-    if (antes == null) return;
+    if (antes == null || _enviando) return; // un doble toque no envía dos
+    _enviando = true;
     _cambiar(
       () => _publicacion = antes.copyWith(
         meGustaMio: !antes.meGustaMio,
@@ -60,10 +68,25 @@ class PublicacionController extends ChangeNotifier {
       ),
     );
     try {
-      final guardada = await _publicaciones.alternarMeGusta(antes.id);
-      _cambiar(() => _publicacion = guardada);
+      final estado = await _publicaciones.meGusta(
+        antes.id,
+        darMeGusta: !antes.meGustaMio,
+      );
+      _cambiar(
+        () => _publicacion = _publicacion?.copyWith(
+          meGusta: estado.meGusta,
+          meGustaMio: estado.meGustaMio,
+        ),
+      );
     } catch (_) {
-      _cambiar(() => _publicacion = antes);
+      _cambiar(
+        () => _publicacion = _publicacion?.copyWith(
+          meGusta: antes.meGusta,
+          meGustaMio: antes.meGustaMio,
+        ),
+      );
+    } finally {
+      _enviando = false;
     }
   }
 

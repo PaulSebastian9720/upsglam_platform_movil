@@ -2,14 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:upsglam_movil/modelos/autor.dart';
+import 'package:upsglam_movil/modelos/comentario.dart';
+import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/modelos/publicacion.dart';
+import 'package:upsglam_movil/repositorios/comentarios_repositorio.dart';
 import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
+import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 
 const perfilPropio = Perfil(
@@ -257,4 +263,270 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
 
 class _Aviso extends ChangeNotifier {
   void avisar() => notifyListeners();
+}
+
+const autorPropio = Autor(id: 'yo-id', usuario: 'ana_p');
+const autorAjeno = Autor(id: 'otro-id', usuario: 'beto_r');
+
+/// Una publicación con las direcciones que entrega el backend.
+Publicacion publicacionDe(
+  String id, {
+  Autor autor = autorAjeno,
+  String texto = '',
+  int meGusta = 0,
+  bool meGustaMio = false,
+  int comentarios = 0,
+  bool privada = false,
+  DateTime? creada,
+}) => Publicacion(
+  id: id,
+  autor: autor,
+  imagen: 'http://servidor/r/$id.jpg?firma=1',
+  imagenClave: 'resultados/${autor.id}/$id.jpg',
+  filtro: Filtro.ups,
+  creada: creada ?? DateTime(2026, 11, 28, 10),
+  texto: texto,
+  meGusta: meGusta,
+  meGustaMio: meGustaMio,
+  comentarios: comentarios,
+  privada: privada,
+);
+
+/// Publicaciones y me gusta en memoria para las pruebas de páginas y
+/// controladores. El cursor de cada página es el índice del primer elemento
+/// que sigue.
+class PublicacionesFalsas implements PublicacionesRepositorio {
+  PublicacionesFalsas({List<Publicacion>? publicaciones})
+    : lista = publicaciones ?? [];
+
+  /// Todas las publicaciones, de la más nueva a la más antigua.
+  final List<Publicacion> lista;
+
+  /// Si no es nulo, las lecturas fallan con él.
+  FalloApi? fallo;
+
+  /// Si no es nulo, publicar, editar y eliminar fallan con él.
+  FalloApi? falloEscritura;
+
+  /// Si no es nulo, dar o quitar un me gusta falla con él.
+  Object? falloMeGusta;
+
+  /// Si no es nulo, el me gusta espera a que se complete.
+  Completer<void>? esperaMeGusta;
+
+  final paginasInicio = <String?>[];
+  final paginasUsuario = <String>[];
+  final publicadas = <({String procesamientoId, String texto, bool privada})>[];
+  final llamadasMeGusta = <({String id, bool dar})>[];
+  final actualizadas = <({String id, String? texto, bool? privada})>[];
+  final eliminadas = <String>[];
+  final _cambios = _Aviso();
+  final _meGustas = StreamController<EstadoMeGusta>.broadcast();
+
+  @override
+  Listenable get cambios => _cambios;
+
+  @override
+  Stream<EstadoMeGusta> get meGustas => _meGustas.stream;
+
+  @override
+  Future<Publicacion> publicar({
+    required String procesamientoId,
+    required String texto,
+    bool privada = false,
+  }) async {
+    publicadas.add((
+      procesamientoId: procesamientoId,
+      texto: texto,
+      privada: privada,
+    ));
+    if (falloEscritura != null) throw falloEscritura!;
+    final nueva = publicacionDe(
+      'pub-${publicadas.length}',
+      autor: autorPropio,
+      texto: texto.trim(),
+      privada: privada,
+    );
+    lista.insert(0, nueva);
+    _cambios.avisar();
+    return nueva;
+  }
+
+  @override
+  Future<Pagina<Publicacion>> inicio({String? cursor, int? limite}) async {
+    paginasInicio.add(cursor);
+    if (fallo != null) throw fallo!;
+    return _pagina(
+      [
+        for (final p in lista)
+          if (!p.privada) p,
+      ],
+      cursor,
+      limite ?? 10,
+    );
+  }
+
+  @override
+  Future<Pagina<Publicacion>> deUsuario(
+    String usuarioId, {
+    String? cursor,
+    int? limite,
+  }) async {
+    paginasUsuario.add('$usuarioId:${cursor ?? ''}');
+    if (fallo != null) throw fallo!;
+    final propias = usuarioId == autorPropio.id;
+    return _pagina(
+      [
+        for (final p in lista)
+          if (p.autor.id == usuarioId && (propias || !p.privada)) p,
+      ],
+      cursor,
+      limite ?? 18,
+    );
+  }
+
+  @override
+  Future<Publicacion> publicacion(String id) async {
+    if (fallo != null) throw fallo!;
+    return lista.firstWhere(
+      (p) => p.id == id,
+      orElse: () => throw const FalloApi(estado: 404, codigo: 'no_encontrado'),
+    );
+  }
+
+  @override
+  Future<EstadoMeGusta> meGusta(String id, {required bool darMeGusta}) async {
+    llamadasMeGusta.add((id: id, dar: darMeGusta));
+    await esperaMeGusta?.future;
+    if (falloMeGusta != null) throw falloMeGusta!;
+    final i = lista.indexWhere((p) => p.id == id);
+    if (i < 0) throw const FalloApi(estado: 404, codigo: 'no_encontrado');
+    final actual = lista[i];
+    // Idempotente, como el servidor: solo cuenta si cambia el estado.
+    final total =
+        actual.meGusta +
+        (actual.meGustaMio == darMeGusta ? 0 : (darMeGusta ? 1 : -1));
+    lista[i] = actual.copyWith(meGusta: total, meGustaMio: darMeGusta);
+    final estado = EstadoMeGusta(
+      publicacionId: id,
+      meGusta: total,
+      meGustaMio: darMeGusta,
+    );
+    _meGustas.add(estado);
+    return estado;
+  }
+
+  @override
+  Future<Publicacion> actualizar(
+    String id, {
+    String? texto,
+    bool? privada,
+  }) async {
+    actualizadas.add((id: id, texto: texto, privada: privada));
+    if (falloEscritura != null) throw falloEscritura!;
+    final i = lista.indexWhere((p) => p.id == id);
+    if (i < 0) throw const FalloApi(estado: 404, codigo: 'no_encontrado');
+    lista[i] = lista[i].copyWith(texto: texto, privada: privada);
+    _cambios.avisar();
+    return lista[i];
+  }
+
+  @override
+  Future<void> eliminar(String id) async {
+    eliminadas.add(id);
+    if (falloEscritura != null) throw falloEscritura!;
+    lista.removeWhere((p) => p.id == id);
+    _cambios.avisar();
+  }
+
+  Pagina<Publicacion> _pagina(
+    List<Publicacion> todas,
+    String? cursor,
+    int limite,
+  ) {
+    final desde = cursor == null ? 0 : int.parse(cursor);
+    final hasta = (desde + limite).clamp(0, todas.length);
+    return Pagina(
+      elementos: todas.sublist(desde, hasta),
+      siguienteCursor: hasta < todas.length ? '$hasta' : null,
+      hayMas: hasta < todas.length,
+    );
+  }
+}
+
+/// Un comentario de [autorAjeno] en la publicación [publicacionId].
+Comentario comentarioDe(
+  String id, {
+  String publicacionId = 'p1',
+  Autor autor = autorAjeno,
+  String texto = 'Muy buena foto',
+}) => Comentario(
+  id: id,
+  publicacionId: publicacionId,
+  autor: autor,
+  texto: texto,
+  creado: DateTime(2026, 11, 28, 11),
+);
+
+/// Comentarios en memoria para las pruebas de páginas y controladores, del
+/// más antiguo al más nuevo.
+class ComentariosFalsos implements ComentariosRepositorio {
+  ComentariosFalsos({List<Comentario>? comentarios})
+    : lista = comentarios ?? [];
+
+  final List<Comentario> lista;
+
+  /// Si no es nulo, las lecturas fallan con él.
+  FalloApi? fallo;
+
+  /// Si no es nulo, comentar y eliminar fallan con él.
+  FalloApi? falloEscritura;
+  Completer<void>? espera;
+  final paginas = <String?>[];
+  final enviados = <String>[];
+  final eliminados = <String>[];
+  int _siguiente = 0;
+
+  @override
+  Future<Pagina<Comentario>> dePublicacion(
+    String publicacionId, {
+    String? cursor,
+    int? limite,
+  }) async {
+    paginas.add(cursor);
+    if (fallo != null) throw fallo!;
+    final todos = [
+      for (final c in lista)
+        if (c.publicacionId == publicacionId) c,
+    ];
+    final desde = cursor == null ? 0 : int.parse(cursor);
+    final hasta = (desde + (limite ?? 20)).clamp(0, todos.length);
+    return Pagina(
+      elementos: todos.sublist(desde, hasta),
+      siguienteCursor: hasta < todos.length ? '$hasta' : null,
+      hayMas: hasta < todos.length,
+    );
+  }
+
+  @override
+  Future<Comentario> comentar(String publicacionId, String texto) async {
+    enviados.add(texto);
+    await espera?.future;
+    if (falloEscritura != null) throw falloEscritura!;
+    final nuevo = comentarioDe(
+      'nuevo-${++_siguiente}',
+      publicacionId: publicacionId,
+      autor: autorPropio,
+      texto: texto.trim(),
+    );
+    lista.add(nuevo);
+    return nuevo;
+  }
+
+  @override
+  Future<void> eliminar(String comentarioId) async {
+    eliminados.add(comentarioId);
+    if (falloEscritura != null) throw falloEscritura!;
+    lista.removeWhere((c) => c.id == comentarioId);
+  }
 }

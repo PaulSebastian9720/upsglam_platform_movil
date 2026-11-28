@@ -1,42 +1,47 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:upsglam_movil/modelos/publicacion.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
+import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
+import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 
+/// Mi perfil. La cabecera se guarda aquí; las publicaciones de la cuadrícula
+/// las guarda `ListaPaginada` y aquí solo se pide cada página y se decide
+/// cuándo volver a empezar.
 class PerfilController extends ChangeNotifier {
   PerfilController(this._perfiles, this._publicaciones) {
-    _publicaciones.cambios.addListener(cargar);
+    _publicaciones.cambios.addListener(recargar);
     cargar();
   }
 
   final PerfilRepositorio _perfiles;
   final PublicacionesRepositorio _publicaciones;
 
+  /// Le dice a la cuadrícula que vuelva a pedir la primera página.
+  final control = ControlListaPaginada();
+
   Perfil? _perfil;
-  List<Publicacion> _lista = const [];
   bool _cargando = false;
   bool _fallo = false;
   bool _viva = true;
 
   Perfil? get perfil => _perfil;
-  List<Publicacion> get publicaciones => _lista;
   bool get cargando => _cargando;
 
   /// Solo cuenta si no hay nada que mostrar; si ya había datos, se conservan.
   bool get fallo => _fallo && _perfil == null;
 
-  /// Solo las fotos, sin tocar la cabecera.
-  Future<void> cargarPublicaciones() async {
-    final perfil = _perfil;
-    if (perfil == null) return cargar();
-    try {
-      final lista = await _publicaciones.deUsuario(perfil.id);
-      _cambiar(() => _lista = lista);
-    } catch (_) {
-      // Se conserva lo que había.
-    }
+  /// Una página de mis publicaciones, con las privadas, de la más nueva a la
+  /// más antigua. El cursor es nulo en la primera.
+  Future<Pagina<Publicacion>> pagina(String? cursor) =>
+      _publicaciones.deUsuario(_perfiles.miId, cursor: cursor);
+
+  /// Vuelve a pedir la cabecera y las publicaciones desde el principio.
+  void recargar() {
+    control.recargar();
+    cargar();
   }
 
   /// Al recargar se mantiene lo que había mientras llega lo nuevo.
@@ -48,11 +53,7 @@ class PerfilController extends ChangeNotifier {
     });
     try {
       final perfil = await _perfiles.miPerfil();
-      final lista = await _publicaciones.deUsuario(perfil.id);
-      _cambiar(() {
-        _perfil = perfil;
-        _lista = lista;
-      });
+      _cambiar(() => _perfil = perfil);
     } catch (_) {
       _cambiar(() => _fallo = true);
     } finally {
@@ -67,7 +68,7 @@ class PerfilController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _publicaciones.cambios.removeListener(cargar);
+    _publicaciones.cambios.removeListener(recargar);
     _viva = false;
     super.dispose();
   }

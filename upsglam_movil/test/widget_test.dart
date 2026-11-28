@@ -42,6 +42,8 @@ void main() {
         perfiles: PerfilesFalsos(),
         seguidos: SeguidosFalsos(),
         procesamientos: ProcesamientosFalsos(),
+        publicaciones: PublicacionesFalsas(),
+        comentarios: ComentariosFalsos(),
         fotos: fotos,
       ),
     );

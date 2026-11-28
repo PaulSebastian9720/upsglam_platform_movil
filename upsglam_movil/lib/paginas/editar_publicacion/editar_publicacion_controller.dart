@@ -61,13 +61,14 @@ class EditarPublicacionController extends ChangeNotifier {
     var guardado = true;
     try {
       final limpio = texto.trim();
-      if (limpio != actual.texto) {
-        _publicacion = await _publicaciones.editarTexto(id, limpio);
-      }
-      if (_privada != actual.privada) {
-        _publicacion = await _publicaciones.cambiarPrivacidad(
+      final cambiaTexto = limpio != actual.texto;
+      final cambiaPrivada = _privada != actual.privada;
+      // Una sola petición con lo que cambió; sin cambios no se envía nada.
+      if (cambiaTexto || cambiaPrivada) {
+        _publicacion = await _publicaciones.actualizar(
           id,
-          privada: _privada,
+          texto: cambiaTexto ? limpio : null,
+          privada: cambiaPrivada ? _privada : null,
         );
       }
     } catch (_) {

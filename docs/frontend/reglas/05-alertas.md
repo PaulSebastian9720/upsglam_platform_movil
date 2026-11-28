@@ -20,7 +20,7 @@ Todas las alertas se muestran con el componente `AppAlerta`. Ninguna otra parte 
 ## Confirmaciones
 Algunas alertas no avisan de un error, sino que piden confirmar una acción antes de ejecutarla. Usan el mismo componente y los mismos dos botones; si se elige Cancelar, no ocurre nada y se conserva lo que la persona había hecho.
 
-- **Publicar.** Al pulsar Publicar, una vez superada la validación del texto, se muestra `publicarFoto`. Solo con Publicar se envía la publicación; con Cancelar se vuelve al formulario con el texto escrito.
+- **Publicar.** Al pulsar Publicar, una vez superada la validación del texto, se muestra `publicarFoto`. Solo con Publicar se envía la publicación; con Cancelar se vuelve al formulario con el texto escrito. Si no hay conexión, se muestra `sinConexion` y Reintentar envía la misma publicación; si el servidor responde 409 `ya_publicado`, el aviso breve «Esta foto ya está publicada»; en otro caso, «No se pudo publicar».
 - **Cambiar la foto de perfil.** Al elegir una foto de la galería, `usarFotoPerfil` muestra la foto recortada en círculo, con el tamaño y la forma que tendrá en Editar perfil (`AvatarUsuario` con `avatarEditar`), en lugar del icono. Solo con Usar foto se sube; con Cancelar se descarta la copia temporal y el avatar no cambia. Los errores de la subida (`fotoMuyGrande`, `archivoNoValido` y `sinConexion`) se muestran después, con sus propias alertas.
 - Eliminar una publicación sigue pidiendo confirmación con `eliminarPublicacion`.
 

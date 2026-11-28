@@ -1,6 +1,6 @@
 # Sesión y token
 
-**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Leen del backend el perfil propio, Editar perfil (incluido el avatar), el perfil de otras personas, los seguidores, el procesamiento de fotos y el historial. Inicio, las publicaciones y los comentarios siguen leyendo datos de prueba en memoria hasta que se conecten sus repositorios con el backend.
+**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Leen del backend el perfil propio, Editar perfil (incluido el avatar), el perfil de otras personas, los seguidores, el procesamiento de fotos, el historial, Inicio, las publicaciones, los me gusta y los comentarios. La aplicación ya no usa datos de prueba en memoria.
 
 Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, solo `SesionService` lo lee y solo `ApiService` lo envía.
 

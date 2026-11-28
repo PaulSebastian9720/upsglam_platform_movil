@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 
 import 'package:upsglam_movil/app.dart';
 import 'package:upsglam_movil/config/entorno.dart';
+import 'package:upsglam_movil/repositorios/comentarios_repositorio.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
 import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
+import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
@@ -42,6 +44,8 @@ Future<void> main() async {
         DescargaService(),
         GaleriaService(),
       ),
+      publicaciones: PublicacionesRepositorio(api),
+      comentarios: ComentariosRepositorio(api),
       tema: tema,
     ),
   );

@@ -315,4 +315,90 @@ void main() {
     expect(find.text('fila 3'), findsOneWidget);
     expect(pedidos, [null]);
   });
+
+  group('en cuadrícula', () {
+    Future<void> abrirCuadricula(
+      WidgetTester tester,
+      Future<Pagina<int>> Function(String? cursor) cargar,
+    ) async {
+      tester.view.physicalSize = const Size(300, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                ListaPaginada<int>(
+                  enSliver: true,
+                  cuadricula: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisExtent: 100,
+                  ),
+                  cargarPagina: (cursor) {
+                    pedidos.add(cursor);
+                    return cargar(cursor);
+                  },
+                  id: (n) => '$n',
+                  construir: (_, n) => Text('celda $n'),
+                  cargando: (_) => const Text('cargando'),
+                  vacia: (_) => const Text('vacía'),
+                  fallo: (_, reintentar) => TextButton(
+                    onPressed: reintentar,
+                    child: const Text('falló'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('reparte los elementos en tres columnas', (tester) async {
+      await abrirCuadricula(
+        tester,
+        (_) async => _pagina([1, 2, 3, 4, 5, 6, 7]),
+      );
+      final x = [
+        for (var n = 1; n <= 4; n++) tester.getTopLeft(find.text('celda $n')),
+      ];
+      expect(x[0].dy, x[1].dy);
+      expect(x[1].dy, x[2].dy);
+      expect(x[3].dy, greaterThan(x[0].dy));
+      expect(x[3].dx, x[0].dx);
+    });
+
+    testWidgets('pide la página siguiente con el cursor y no repite celdas', (
+      tester,
+    ) async {
+      await abrirCuadricula(tester, (cursor) async {
+        return switch (cursor) {
+          null => _pagina([for (var i = 1; i <= 18; i++) i], cursor: 'dos'),
+          'dos' => _pagina([for (var i = 16; i <= 24; i++) i]),
+          _ => fail('cursor inesperado $cursor'),
+        };
+      });
+      await tester.drag(find.byType(Scrollable), const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(pedidos, [null, 'dos']);
+      expect(find.text('celda 24'), findsOneWidget);
+      expect(find.text('celda 16'), findsOneWidget);
+    });
+
+    testWidgets('sin elementos muestra el estado vacío y si falla ofrece '
+        'reintentar', (tester) async {
+      var falla = true;
+      await abrirCuadricula(tester, (_) async {
+        if (falla) throw const FalloApi(estado: 500);
+        return _pagina([]);
+      });
+      expect(find.text('falló'), findsOneWidget);
+      falla = false;
+      await tester.tap(find.text('falló'));
+      await tester.pumpAndSettle();
+      expect(find.text('vacía'), findsOneWidget);
+    });
+  });
 }

@@ -99,6 +99,7 @@ class TarjetaPublicacion extends StatelessWidget {
               ZoomEnSitio(
                 child: ImagenApp.recurso(
                   p.imagen,
+                  clave: p.imagenClave,
                   descripcion: p.texto.isEmpty
                       ? 'Foto con ${p.filtro.nombre}'
                       : p.texto,

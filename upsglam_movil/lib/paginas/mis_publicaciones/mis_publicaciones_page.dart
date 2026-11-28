@@ -11,7 +11,6 @@ import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/mis_publicaciones/componentes/acciones_celda.dart';
-import 'package:upsglam_movil/paginas/mis_publicaciones/componentes/cuadricula_carga.dart';
 import 'package:upsglam_movil/paginas/mis_publicaciones/mis_publicaciones_controller.dart';
 
 class MisPublicacionesPage extends StatelessWidget {
@@ -30,51 +29,41 @@ class MisPublicacionesPage extends StatelessWidget {
 class _MisPublicacionesVista extends StatelessWidget {
   const _MisPublicacionesVista();
 
-  Future<void> _editar(BuildContext context, Publicacion publicacion) async {
-    final controlador = context.read<MisPublicacionesController>();
-    await context.push(Rutas.editarPublicacion(publicacion.id));
-    // Al volver puede haber cambiado el texto, la privacidad o ya no existir.
-    if (context.mounted) await controlador.recargar();
-  }
+  /// Si se edita o se elimina, el repositorio avisa y la lista se vuelve a
+  /// pedir sola.
+  void _editar(BuildContext context, Publicacion publicacion) =>
+      context.push(Rutas.editarPublicacion(publicacion.id));
 
   @override
   Widget build(BuildContext context) {
     final controlador = context.watch<MisPublicacionesController>();
-    final publicaciones = controlador.publicaciones;
-    final Widget contenido;
-    if (controlador.fallo) {
-      contenido = EstadoVacio(
-        mensaje: 'No pudimos cargar tus publicaciones',
-        accion: 'Reintentar',
-        alPulsar: controlador.cargar,
-      );
-    } else if (publicaciones == null) {
-      contenido = const CustomScrollView(
-        physics: NeverScrollableScrollPhysics(),
-        slivers: [CuadriculaCarga()],
-      );
-    } else if (publicaciones.isEmpty) {
-      contenido = const EstadoVacio(mensaje: 'Aún no tienes publicaciones');
-    } else {
-      contenido = CustomScrollView(
-        slivers: [
-          CuadriculaPublicaciones(
-            publicaciones: publicaciones,
-            alPulsar: (p) => _editar(context, p),
-            encima: (p) => AccionesCelda(
-              publicacion: p,
-              alCambiarPrivacidad: () => controlador.alternarPrivacidad(p),
-            ),
+    final Widget contenido = CustomScrollView(
+      slivers: [
+        CuadriculaPublicaciones(
+          control: controlador.control,
+          cargarPagina: controlador.pagina,
+          visible: controlador.visible,
+          alPulsar: (p) => _editar(context, p),
+          encima: (p) => AccionesCelda(
+            publicacion: p,
+            alCambiarPrivacidad: () => controlador.alternarPrivacidad(p),
           ),
-          SliverSafeArea(
-            top: false,
-            sliver: const SliverToBoxAdapter(
-              child: SizedBox(height: AppEspacio.base),
-            ),
+          vacia: (_) =>
+              const EstadoVacio(mensaje: 'Aún no tienes publicaciones'),
+          fallo: (_, reintentar) => EstadoVacio(
+            mensaje: 'No pudimos cargar tus publicaciones',
+            accion: 'Reintentar',
+            alPulsar: reintentar,
           ),
-        ],
-      );
-    }
+        ),
+        SliverSafeArea(
+          top: false,
+          sliver: const SliverToBoxAdapter(
+            child: SizedBox(height: AppEspacio.base),
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       body: SafeArea(
         bottom: false,

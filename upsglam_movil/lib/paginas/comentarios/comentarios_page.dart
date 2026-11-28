@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
+import 'package:upsglam_movil/modelos/comentario.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/comentarios/comentarios_controller.dart';
 import 'package:upsglam_movil/paginas/comentarios/componentes/cabecera_hoja.dart';
@@ -32,7 +34,8 @@ class _ComentariosVista extends StatefulWidget {
 class _ComentariosVistaState extends State<_ComentariosVista> {
   ScrollController? _lista;
 
-  /// Tras publicar, baja hasta el comentario nuevo, que es el último.
+  /// Tras publicar, baja hasta el comentario nuevo, que es el último. Si el
+  /// servidor lo rechaza, el texto se conserva y el campo muestra el aviso.
   Future<bool> _enviar(String texto) async {
     final publicado = await context.read<ComentariosController>().enviar(texto);
     if (publicado) {
@@ -52,7 +55,7 @@ class _ComentariosVistaState extends State<_ComentariosVista> {
   @override
   Widget build(BuildContext context) {
     final control = context.watch<ComentariosController>();
-    final lista = control.comentarios;
+    final alFinal = control.alFinal;
     return Padding(
       // El campo de escribir sube con el teclado.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -78,47 +81,66 @@ class _ComentariosVistaState extends State<_ComentariosVista> {
                         alCerrar: () => Navigator.maybePop(context),
                       ),
                     ),
-                    if (control.fallo)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: EstadoVacio(
-                          mensaje: 'No se pudieron cargar los comentarios',
-                          accion: 'Reintentar',
-                          alPulsar: control.cargar,
-                        ),
-                      )
-                    else if (lista == null)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
+                    ListaPaginada<Comentario>(
+                      enSliver: true,
+                      control: control.control,
+                      cargarPagina: control.pagina,
+                      id: (c) => c.id,
+                      cargando: (_) => const Padding(
+                        padding: EdgeInsets.all(AppEspacio.xl),
                         child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (lista.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: EstadoVacio(
-                          mensaje:
-                              'Aún no hay comentarios. Escribe el primero.',
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.all(AppEspacio.base),
-                        sliver: SliverList.separated(
-                          itemCount: lista.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppEspacio.l),
-                          itemBuilder: (_, i) =>
-                              FilaComentario(comentario: lista[i]),
-                        ),
                       ),
+                      // Con un comentario mío ya publicado no está vacía.
+                      vacia: (_) => alFinal.isEmpty
+                          ? const EstadoVacio(
+                              mensaje:
+                                  'Aún no hay comentarios. Escribe el primero.',
+                            )
+                          : const SizedBox.shrink(),
+                      fallo: (_, reintentar) => EstadoVacio(
+                        mensaje: 'No se pudieron cargar los comentarios',
+                        accion: 'Reintentar',
+                        alPulsar: reintentar,
+                      ),
+                      construir: (_, c) => _Fila(comentario: c),
+                    ),
+                    SliverList.builder(
+                      itemCount: alFinal.length,
+                      itemBuilder: (_, i) => _Fila(comentario: alFinal[i]),
+                    ),
                   ],
                 ),
               ),
-              CampoComentario(enviando: control.enviando, alEnviar: _enviar),
+              CampoComentario(
+                enviando: control.enviando,
+                alEnviar: _enviar,
+                error: control.falloEnvio
+                    ? 'No se pudo enviar el comentario'
+                    : null,
+                alEditar: control.limpiarFallo,
+              ),
             ],
           );
         },
       ),
     );
   }
+}
+
+/// Un comentario con el espacio que lo separa del siguiente.
+class _Fila extends StatelessWidget {
+  const _Fila({required this.comentario});
+
+  final Comentario comentario;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppEspacio.base,
+      AppEspacio.base,
+      AppEspacio.base,
+      0,
+    ),
+    child: FilaComentario(comentario: comentario),
+  );
 }

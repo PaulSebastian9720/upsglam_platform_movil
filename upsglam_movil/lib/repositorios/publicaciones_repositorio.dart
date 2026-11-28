@@ -1,114 +1,116 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
 
-/// Única fuente de las publicaciones. Hoy lee datos de prueba.
+/// Única fuente de las publicaciones. Los errores llegan como `FalloApi`;
+/// una publicación que no existe o no es visible responde 404.
 class PublicacionesRepositorio {
-  PublicacionesRepositorio(this._datos);
+  PublicacionesRepositorio(this._api);
 
-  final DatosPruebaService _datos;
+  final ApiService _api;
 
   /// Avisa cuando se publica, edita o elimina, para que Inicio y Perfil se
   /// actualicen solos. Los me gusta no cuentan: ya se ven al instante.
   Listenable get cambios => _cambios;
   final _cambios = _Aviso();
 
-  void _avisar() => _cambios.avisar();
+  /// Cada me gusta dado o quitado y confirmado por el servidor, para que las
+  /// pantallas que muestran esa publicación coincidan sin volver a pedirla.
+  Stream<EstadoMeGusta> get meGustas => _meGustas.stream;
+  final _meGustas = StreamController<EstadoMeGusta>.broadcast();
 
-  /// Publica la foto con su filtro. La copia del archivo sobrevive a que la
-  /// cámara borre su foto temporal.
+  /// Publica el resultado de un procesamiento terminado. La foto no se
+  /// vuelve a subir: el servidor usa la del procesamiento.
   Future<Publicacion> publicar({
-    required String ruta,
-    required Filtro filtro,
+    required String procesamientoId,
     required String texto,
+    bool privada = false,
   }) async {
-    final id = _datos.nuevoId('n');
-    var imagen = ruta;
-    // Una foto ya procesada llega como dirección del servidor: no hay
-    // archivo que copiar.
-    if (!ruta.startsWith('assets/') && !ruta.startsWith('http')) {
-      final original = File(ruta);
-      imagen = (await original.copy(
-        '${original.parent.path}/upsglam_publicacion_$id.webp',
-      )).path;
-    }
-    final nueva = Publicacion(
-      id: id,
-      autor: _datos.perfiles[DatosPruebaService.yoId]!.autor,
-      imagen: imagen,
-      filtro: filtro,
-      creada: DateTime.now(),
-      texto: texto.trim(),
+    final publicada = Publicacion.deJson(
+      await _api.post(
+        '/publicaciones',
+        cuerpo: {
+          'procesamientoId': procesamientoId,
+          'texto': texto.trim(),
+          'privada': privada,
+        },
+      ),
     );
-    _datos.publicaciones.add(nueva);
-    _avisar();
-    return nueva;
+    _cambios.avisar();
+    return publicada;
   }
 
-  /// De la más nueva a la más antigua. Las privadas solo las ve su autor.
-  Future<List<Publicacion>> deUsuario(String usuarioId) async {
-    final propias = usuarioId == DatosPruebaService.yoId;
-    return _datos.publicaciones
-        .where((p) => p.autor.id == usuarioId && (propias || !p.privada))
-        .toList()
-      ..sort((a, b) => b.creada.compareTo(a.creada));
-  }
+  /// Inicio: las publicaciones públicas de todas las personas, de la más
+  /// nueva a la más antigua. Las privadas no aparecen, tampoco las mías.
+  Future<Pagina<Publicacion>> inicio({String? cursor, int? limite}) =>
+      _pagina('/publicaciones', cursor, limite);
 
-  /// Inicio: las publicaciones de todos, las sigas o no, de la más nueva a
-  /// la más antigua. Las privadas solo las ve su autor.
-  Future<List<Publicacion>> inicio() async {
-    bool visible(Publicacion p) =>
-        p.autor.id == DatosPruebaService.yoId || !p.privada;
-    return _datos.publicaciones.where(visible).toList()
-      ..sort((a, b) => b.creada.compareTo(a.creada));
-  }
-
-  Future<Publicacion> alternarMeGusta(String id) => _cambiar(
-    id,
-    (p) => p.copyWith(
-      meGustaMio: !p.meGustaMio,
-      meGusta: p.meGusta + (p.meGustaMio ? -1 : 1),
-    ),
+  /// De la más nueva a la más antigua. Las privadas solo se incluyen en las
+  /// de mi cuenta.
+  Future<Pagina<Publicacion>> deUsuario(
+    String usuarioId, {
+    String? cursor,
+    int? limite,
+  }) => _pagina(
+    '/usuarios/${Uri.encodeComponent(usuarioId)}/publicaciones',
+    cursor,
+    limite,
   );
 
-  Future<Publicacion> publicacion(String id) async =>
-      _datos.publicaciones.firstWhere(
-        (p) => p.id == id,
-        orElse: () => throw StateError('No existe la publicación $id'),
-      );
+  Future<Publicacion> publicacion(String id) async => Publicacion.deJson(
+    await _api.get('/publicaciones/${Uri.encodeComponent(id)}'),
+  );
 
-  Future<Publicacion> editarTexto(String id, String texto) async {
-    final p = await _cambiar(id, (p) => p.copyWith(texto: texto));
-    _avisar();
-    return p;
+  /// Da ([darMeGusta] verdadero) o quita mi me gusta. Repetir la operación no
+  /// cambia el resultado.
+  Future<EstadoMeGusta> meGusta(String id, {required bool darMeGusta}) async {
+    final ruta = '/publicaciones/${Uri.encodeComponent(id)}/me-gusta';
+    final estado = EstadoMeGusta.deJson(
+      await (darMeGusta ? _api.put(ruta) : _api.delete(ruta)),
+    );
+    _meGustas.add(estado);
+    return estado;
   }
 
-  Future<Publicacion> cambiarPrivacidad(
+  /// Cambia el texto, la privacidad o ambos; solo se envía lo que no es
+  /// nulo. Un texto vacío borra el anterior. Solo su autor puede hacerlo.
+  Future<Publicacion> actualizar(
     String id, {
-    required bool privada,
+    String? texto,
+    bool? privada,
   }) async {
-    final p = await _cambiar(id, (p) => p.copyWith(privada: privada));
-    _avisar();
-    return p;
+    final actualizada = Publicacion.deJson(
+      await _api.patch(
+        '/publicaciones/${Uri.encodeComponent(id)}',
+        cuerpo: {'texto': ?texto?.trim(), 'privada': ?privada},
+      ),
+    );
+    _cambios.avisar();
+    return actualizada;
   }
 
+  /// Elimina la publicación con sus comentarios y me gusta. Solo su autor.
   Future<void> eliminar(String id) async {
-    _datos.publicaciones.removeWhere((p) => p.id == id);
-    _avisar();
+    await _api.delete('/publicaciones/${Uri.encodeComponent(id)}');
+    _cambios.avisar();
   }
 
-  Future<Publicacion> _cambiar(
-    String id,
-    Publicacion Function(Publicacion) cambio,
-  ) async {
-    final i = _datos.publicaciones.indexWhere((p) => p.id == id);
-    if (i < 0) throw StateError('No existe la publicación $id');
-    return _datos.publicaciones[i] = cambio(_datos.publicaciones[i]);
-  }
+  Future<Pagina<Publicacion>> _pagina(
+    String ruta,
+    String? cursor,
+    int? limite,
+  ) async => Pagina.deJson(
+    await _api.get(
+      ruta,
+      consulta: {'limite': ?limite?.toString(), 'cursor': ?cursor},
+    ),
+    Publicacion.deJson,
+  );
 }
 
 class _Aviso extends ChangeNotifier {

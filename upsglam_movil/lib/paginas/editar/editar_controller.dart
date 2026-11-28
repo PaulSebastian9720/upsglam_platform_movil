@@ -27,6 +27,10 @@ class EditarController extends ChangeNotifier {
   /// filtro elegido.
   Foto get foto => _foto;
 
+  /// Solo un filtro aplicado por el servidor se puede publicar: la publicación
+  /// usa su procesamiento. La foto original sin filtro no.
+  bool get sePuedePublicar => _foto.procesamientoId != null;
+
   Procesamiento? _resultado;
 
   /// El resultado del filtro elegido, si ya se aplicó.

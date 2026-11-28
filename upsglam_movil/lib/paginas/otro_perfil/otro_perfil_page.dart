@@ -44,7 +44,7 @@ class _OtroPerfilVistaState extends State<_OtroPerfilVista> {
     _abriendo = true;
     await context.push(Rutas.publicacion(publicacion.id));
     _abriendo = false;
-    // Pudo cambiar al editarla o al seguir desde otra pantalla.
+    // Pudo cambiar el perfil, por ejemplo al seguir desde otra pantalla.
     if (mounted) await _control.cargar();
   }
 
@@ -108,15 +108,17 @@ class _OtroPerfilVistaState extends State<_OtroPerfilVista> {
             ),
           ),
         ),
-        if (control.publicaciones.isEmpty)
-          const SliverToBoxAdapter(
-            child: EstadoVacio(mensaje: 'Aún no hay publicaciones'),
-          )
-        else
-          CuadriculaPublicaciones(
-            publicaciones: control.publicaciones,
-            alPulsar: _abrir,
+        CuadriculaPublicaciones(
+          control: control.control,
+          cargarPagina: control.pagina,
+          alPulsar: _abrir,
+          vacia: (_) => const EstadoVacio(mensaje: 'Aún no hay publicaciones'),
+          fallo: (_, reintentar) => EstadoVacio(
+            mensaje: 'No se pudieron cargar las publicaciones',
+            accion: 'Reintentar',
+            alPulsar: reintentar,
           ),
+        ),
         SliverToBoxAdapter(
           child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
         ),

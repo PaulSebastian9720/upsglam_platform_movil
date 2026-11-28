@@ -165,6 +165,7 @@ class _FormularioState extends State<_Formulario> {
                             height: AppMedida.celdaAlto,
                             child: ImagenApp.recurso(
                               publicacion.imagen,
+                              clave: publicacion.imagenClave,
                               descripcion:
                                   'Foto con ${publicacion.filtro.nombre}',
                             ),

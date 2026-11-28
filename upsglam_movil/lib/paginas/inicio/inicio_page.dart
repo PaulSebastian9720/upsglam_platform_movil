@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
 import 'package:upsglam_movil/componentes/tarjeta_publicacion.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
@@ -30,17 +31,17 @@ class _InicioVista extends StatelessWidget {
     await inicio.actualizar(p.id); // el número de comentarios cambió
   }
 
-  /// Editar o ver otro perfil puede cambiar la lista.
+  /// En el perfil de otra persona puede cambiar a quién sigo; la lista no se
+  /// vuelve a pedir, porque editar o eliminar ya avisa el repositorio.
   Future<void> _abrir(BuildContext context, String ruta) async {
     final inicio = context.read<InicioController>();
     await context.push(ruta);
-    await inicio.cargar();
+    await inicio.cargarSeguidos();
   }
 
   @override
   Widget build(BuildContext context) {
     final inicio = context.watch<InicioController>();
-    final lista = inicio.publicaciones;
     final tema = Theme.of(context);
     return Scaffold(
       body: SafeArea(
@@ -70,42 +71,33 @@ class _InicioVista extends StatelessWidget {
                 ),
               ),
             ),
-            if (inicio.fallo)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EstadoVacio(
-                  mensaje: 'No se pudieron cargar las publicaciones',
-                  accion: 'Reintentar',
-                  alPulsar: inicio.cargar,
-                ),
-              )
-            else if (lista == null)
-              SliverList.separated(
-                itemCount: 2,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppEspacio.l),
-                itemBuilder: (_, _) => const TarjetaPublicacion.cargando(),
-              )
-            else if (lista.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EstadoVacio(
-                  mensaje: 'Aún no hay publicaciones. Comparte la primera.',
-                  accion: 'Tomar una foto',
-                  alPulsar: () => context.push(Rutas.camara),
-                ),
-              )
-            else
-              // Se construyen solo las que se ven.
-              SliverList.separated(
-                itemCount: lista.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppEspacio.l),
-                itemBuilder: (context, i) {
-                  final p = lista[i];
-                  return TarjetaPublicacion(
+            // Se construyen solo las que se ven; la siguiente página se pide
+            // a 3 publicaciones del final.
+            ListaPaginada<Publicacion>(
+              enSliver: true,
+              control: inicio.control,
+              cargarPagina: inicio.pagina,
+              id: (p) => p.id,
+              cargando: (_) => const _TarjetasCargando(),
+              vacia: (_) => EstadoVacio(
+                mensaje: 'Aún no hay publicaciones. Comparte la primera.',
+                accion: 'Tomar una foto',
+                alPulsar: () => context.push(Rutas.camara),
+              ),
+              fallo: (_, reintentar) => EstadoVacio(
+                mensaje: 'No se pudieron cargar las publicaciones',
+                accion: 'Reintentar',
+                alPulsar: reintentar,
+              ),
+              construir: (context, original) {
+                final p = inicio.visible(original);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppEspacio.l),
+                  child: TarjetaPublicacion(
+                    key: ValueKey(p.id),
                     publicacion: p,
-                    // Lo mío lleva a la pestaña Perfil; lo de otros, a su perfil.
+                    // Lo mío lleva a la pestaña Perfil; lo de otros, a su
+                    // perfil.
                     alPulsarAutor: inicio.esMia(p)
                         ? () => context.go(Rutas.perfil)
                         : () => _abrir(context, Rutas.usuario(p.autor.id)),
@@ -113,9 +105,10 @@ class _InicioVista extends StatelessWidget {
                     alPulsarSeguir: () => inicio.seguir(p.autor.id),
                     alPulsarMeGusta: () => inicio.alternarMeGusta(p),
                     alPulsarComentarios: () => _comentarios(context, p),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
+            ),
             SliverToBoxAdapter(
               // Para que el menú flotante no tape lo último.
               child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
@@ -125,4 +118,19 @@ class _InicioVista extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Bloques grises con la forma de las tarjetas mientras llega la primera
+/// página.
+class _TarjetasCargando extends StatelessWidget {
+  const _TarjetasCargando();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    children: [
+      TarjetaPublicacion.cargando(),
+      SizedBox(height: AppEspacio.l),
+      TarjetaPublicacion.cargando(),
+    ],
+  );
 }

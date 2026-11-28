@@ -1,30 +1,82 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
+import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 
+/// Inicio. La lista de publicaciones la guarda `ListaPaginada`; aquí se pide
+/// cada página, se anotan los cambios que se hacen sobre una publicación
+/// (me gusta, comentarios) y se decide cuándo volver a empezar.
 class InicioController extends ChangeNotifier {
   InicioController(this._publicaciones, this._perfil, this._seguidos) {
-    _publicaciones.cambios.addListener(cargar);
-    cargar();
+    _publicaciones.cambios.addListener(recargar);
+    _meGustas = _publicaciones.meGustas.listen(_alCambiarMeGusta);
+    cargarSeguidos();
   }
+
+  late final StreamSubscription<EstadoMeGusta> _meGustas;
 
   final PublicacionesRepositorio _publicaciones;
   final PerfilRepositorio _perfil;
   final SeguidosRepositorio _seguidos;
 
+  /// Le dice a la lista que vuelva a pedir la primera página.
+  final control = ControlListaPaginada();
+
   Set<String> _sigo = const {};
 
-  List<Publicacion>? _lista;
-  bool _fallo = false;
-  bool _cargando = false;
+  /// Las publicaciones que cambiaron desde que se cargó la lista, por id.
+  final _cambiadas = <String, Publicacion>{};
+
+  /// El último me gusta confirmado por el servidor para cada publicación,
+  /// cuando lo dio o quitó otra pantalla, por ejemplo Ver publicación.
+  final _desdeOtras = <String, EstadoMeGusta>{};
+
+  /// Publicaciones con un me gusta en camino: un segundo toque no envía otro.
+  final _enviando = <String>{};
+
   bool _viva = true;
 
-  /// Nula mientras llega la primera vez.
-  List<Publicacion>? get publicaciones => _lista;
-  bool get fallo => _fallo && _lista == null;
+  /// Una página de Inicio, de la más nueva a la más antigua. El cursor es
+  /// nulo en la primera.
+  Future<Pagina<Publicacion>> pagina(String? cursor) =>
+      _publicaciones.inicio(cursor: cursor);
+
+  /// La publicación con los cambios que se hicieron desde esta pantalla.
+  Publicacion visible(Publicacion publicacion) {
+    final propia = _cambiadas[publicacion.id];
+    if (propia != null) return propia;
+    final estado = _desdeOtras[publicacion.id];
+    return estado == null
+        ? publicacion
+        : publicacion.copyWith(
+            meGusta: estado.meGusta,
+            meGustaMio: estado.meGustaMio,
+          );
+  }
+
+  /// Un me gusta confirmado desde otra pantalla se refleja aquí sin volver
+  /// a pedir la lista. Los de esta pantalla ya se anotan al responder.
+  void _alCambiarMeGusta(EstadoMeGusta estado) {
+    if (_enviando.contains(estado.publicacionId)) return;
+    _cambiar(() {
+      _desdeOtras[estado.publicacionId] = estado;
+      // Lo que se anotó antes de esta pantalla queda viejo.
+      final propia = _cambiadas[estado.publicacionId];
+      if (propia != null) {
+        _cambiadas[estado.publicacionId] = propia.copyWith(
+          meGusta: estado.meGusta,
+          meGustaMio: estado.meGustaMio,
+        );
+      }
+    });
+  }
 
   bool esMia(Publicacion publicacion) => publicacion.autor.id == _perfil.miId;
 
@@ -43,56 +95,68 @@ class InicioController extends ChangeNotifier {
     }
   }
 
-  /// Al recargar se mantiene lo que había mientras llega lo nuevo.
-  Future<void> cargar() async {
-    if (_cargando) return;
-    _cargando = true;
-    _cambiar(() => _fallo = false);
+  /// A quién sigo, para mostrar Seguir o Siguiendo. Si falla, se conserva lo
+  /// que había.
+  Future<void> cargarSeguidos() async {
     try {
-      final lista = await _publicaciones.inicio();
       final sigo = await _seguidos.todosLosSeguidos();
-      _cambiar(() {
-        _lista = lista;
-        _sigo = {for (final p in sigo) p.id};
-      });
+      _cambiar(() => _sigo = {for (final p in sigo) p.id});
     } catch (_) {
-      _cambiar(() => _fallo = true);
-    } finally {
-      _cargando = false;
+      // Se conserva lo que había.
     }
   }
 
-  /// Se ve al instante; si no se guarda, vuelve a como estaba.
+  /// Vuelve a pedir Inicio desde el principio.
+  void recargar() {
+    _cambiadas.clear();
+    _desdeOtras.clear();
+    control.recargar();
+    cargarSeguidos();
+  }
+
+  /// Se ve al instante; si el servidor responde con error, vuelve a como
+  /// estaba. Con la respuesta, el total queda como lo cuenta el servidor.
   Future<void> alternarMeGusta(Publicacion publicacion) async {
-    final antes = publicacion;
-    _reemplazar(
+    final antes = visible(publicacion);
+    if (!_enviando.add(antes.id)) return; // un doble toque no envía dos veces
+    _poner(
       antes.copyWith(
         meGustaMio: !antes.meGustaMio,
         meGusta: antes.meGusta + (antes.meGustaMio ? -1 : 1),
       ),
     );
     try {
-      _reemplazar(await _publicaciones.alternarMeGusta(antes.id));
+      final estado = await _publicaciones.meGusta(
+        antes.id,
+        darMeGusta: !antes.meGustaMio,
+      );
+      _poner(
+        visible(
+          antes,
+        ).copyWith(meGusta: estado.meGusta, meGustaMio: estado.meGustaMio),
+      );
     } catch (_) {
-      _reemplazar(antes);
+      _poner(
+        visible(
+          antes,
+        ).copyWith(meGusta: antes.meGusta, meGustaMio: antes.meGustaMio),
+      );
+    } finally {
+      _enviando.remove(antes.id);
     }
   }
 
   /// Tras comentar solo cambia esa tarjeta, sin recargar todo.
   Future<void> actualizar(String id) async {
     try {
-      _reemplazar(await _publicaciones.publicacion(id));
+      _poner(await _publicaciones.publicacion(id));
     } catch (_) {
       // Si ya no existe, se quita en la próxima carga.
     }
   }
 
-  void _reemplazar(Publicacion nueva) => _cambiar(
-    () => _lista = [
-      for (final p in _lista ?? const <Publicacion>[])
-        p.id == nueva.id ? nueva : p,
-    ],
-  );
+  void _poner(Publicacion publicacion) =>
+      _cambiar(() => _cambiadas[publicacion.id] = publicacion);
 
   void _cambiar(VoidCallback cambio) {
     cambio();
@@ -101,7 +165,8 @@ class InicioController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _publicaciones.cambios.removeListener(cargar);
+    _publicaciones.cambios.removeListener(recargar);
+    unawaited(_meGustas.cancel());
     _viva = false;
     super.dispose();
   }

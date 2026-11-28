@@ -59,6 +59,20 @@ class _EditarVistaState extends State<_EditarVista> {
     }
   }
 
+  /// Solo se publica una foto con un filtro aplicado; la original no tiene
+  /// procesamiento en el servidor.
+  void _publicar(EditarController editar) {
+    if (!editar.sePuedePublicar) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Elige un filtro para publicar')),
+        );
+      return;
+    }
+    context.push(Rutas.publicar, extra: editar.foto);
+  }
+
   @override
   Widget build(BuildContext context) {
     final editar = context.watch<EditarController>();
@@ -125,10 +139,7 @@ class _EditarVistaState extends State<_EditarVista> {
                         // Con un filtro en camino, la foto aún no es la final.
                         alPulsar: editar.aplicando != null
                             ? null
-                            : () => context.push(
-                                Rutas.publicar,
-                                extra: editar.foto,
-                              ),
+                            : () => _publicar(editar),
                       ),
                     ),
                   ],

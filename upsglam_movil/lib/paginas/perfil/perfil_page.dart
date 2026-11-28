@@ -45,8 +45,7 @@ class _PerfilVista extends StatefulWidget {
 
 class _PerfilVistaState extends State<_PerfilVista>
     with SingleTickerProviderStateMixin {
-  late final _pestanas = TabController(length: 2, vsync: this)
-    ..addListener(_alCambiarPestana);
+  late final _pestanas = TabController(length: 2, vsync: this);
 
   @override
   void dispose() {
@@ -54,17 +53,9 @@ class _PerfilVistaState extends State<_PerfilVista>
     super.dispose();
   }
 
-  /// Al llegar a una pestaña, con el dedo o tocándola, solo se recarga lo
-  /// de esa pestaña; la cabecera se queda como está. El historial se pide
-  /// solo cada vez que su pestaña aparece.
-  void _alCambiarPestana() {
-    if (_pestanas.indexIsChanging) return;
-    if (_pestanas.index == 0) {
-      context.read<PerfilController>().cargarPublicaciones();
-    }
-  }
-
-  /// Configuración y la publicación pueden cambiar el perfil o la lista.
+  /// Configuración y la publicación pueden cambiar el perfil. Las
+  /// publicaciones se vuelven a pedir solas cuando el repositorio avisa de un
+  /// cambio, y cada pestaña se pide de nuevo al aparecer.
   Future<void> _abrir(String ruta) async {
     final perfil = context.read<PerfilController>();
     await context.push(ruta);
@@ -167,24 +158,23 @@ class _PerfilVistaState extends State<_PerfilVista>
     const SliverToBoxAdapter(
       child: SizedBox(height: AppMedida.separacionCelda),
     ),
-    if (perfil.perfil == null)
-      const _CuadriculaCargando()
-    else if (perfil.publicaciones.isEmpty)
-      SliverFillRemaining(
-        hasScrollBody: false,
-        child: EstadoVacio(
-          mensaje: 'Aún no tienes publicaciones',
-          accion: 'Tomar una foto',
-          alPulsar: () => context.push(Rutas.camara),
-        ),
-      )
-    else
-      CuadriculaPublicaciones(
-        publicaciones: perfil.publicaciones,
-        alPulsar: (p) => _abrir(Rutas.publicacion(p.id)),
-        encima: (p) =>
-            p.privada ? const InsigniaPrivada() : const SizedBox.shrink(),
+    CuadriculaPublicaciones(
+      control: perfil.control,
+      cargarPagina: perfil.pagina,
+      alPulsar: (p) => _abrir(Rutas.publicacion(p.id)),
+      encima: (p) =>
+          p.privada ? const InsigniaPrivada() : const SizedBox.shrink(),
+      vacia: (_) => EstadoVacio(
+        mensaje: 'Aún no tienes publicaciones',
+        accion: 'Tomar una foto',
+        alPulsar: () => context.push(Rutas.camara),
       ),
+      fallo: (_, reintentar) => EstadoVacio(
+        mensaje: 'No se pudieron cargar tus publicaciones',
+        accion: 'Reintentar',
+        alPulsar: reintentar,
+      ),
+    ),
   ];
 
   List<Widget> _historial(BuildContext context) {
@@ -239,24 +229,5 @@ class _Pestana extends StatelessWidget {
         child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
       ),
     ],
-  );
-}
-
-/// Celdas grises con la forma de la cuadrícula mientras cargan las fotos.
-class _CuadriculaCargando extends StatelessWidget {
-  const _CuadriculaCargando();
-
-  @override
-  Widget build(BuildContext context) => SliverGrid.builder(
-    itemCount: 6,
-    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: 3,
-      mainAxisSpacing: AppMedida.separacionCelda,
-      crossAxisSpacing: AppMedida.separacionCelda,
-      mainAxisExtent: AppMedida.celdaAlto,
-    ),
-    itemBuilder: (context, _) => ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    ),
   );
 }

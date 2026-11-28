@@ -9,6 +9,7 @@ import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/resultado_publicar.dart';
 import 'package:upsglam_movil/paginas/publicar/publicar_controller.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
@@ -57,20 +58,36 @@ class _PublicarVistaState extends State<_PublicarVista> {
     );
     _confirmando = false;
     if (!confirmada || !mounted) return;
-    final publicado = await context.read<PublicarController>().publicar(
+    await _enviar();
+  }
+
+  /// Envía la publicación. Sin conexión se ofrece reintentar con la misma
+  /// foto y el mismo texto.
+  Future<void> _enviar() async {
+    final resultado = await context.read<PublicarController>().publicar(
       _texto.text,
     );
-    if (!mounted) return;
-    if (publicado) {
-      // Cierra cámara, edición y esta pantalla: la publicación ya está en
-      // Inicio y en tu perfil.
-      context.go(Rutas.inicio);
-    } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('No se pudo publicar')));
+    if (!mounted || resultado == null) return;
+    switch (resultado) {
+      case ResultadoPublicar.publicada:
+        // Cierra cámara, edición y esta pantalla: la publicación ya está en
+        // Inicio y en tu perfil.
+        context.go(Rutas.inicio);
+      case ResultadoPublicar.sinConexion:
+        if (await AppAlerta.mostrar(context, TipoAlerta.sinConexion) &&
+            mounted) {
+          await _enviar();
+        }
+      case ResultadoPublicar.yaPublicada:
+        _avisar('Esta foto ya está publicada');
+      case ResultadoPublicar.fallo:
+        _avisar('No se pudo publicar');
     }
   }
+
+  void _avisar(String mensaje) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(mensaje)));
 
   @override
   Widget build(BuildContext context) {

@@ -32,7 +32,7 @@ No hay zoom en cuadrículas, ruedas ni avatares de listas.
 ## Rendimiento
 - Las imágenes se decodifican al tamaño del marco, no al del archivo.
 - Las cuadrículas y el historial usan miniaturas; la imagen grande se carga solo al abrirla.
-- Mientras carga, la imagen se muestra como un bloque de color `campo`. Si falla, se muestra el icono `alerta` y un toque permite reintentar.
+- Mientras carga, la imagen se muestra como un bloque de color `campo`. Si falla, se muestra el icono `alerta` y un toque la vuelve a pedir: `ImagenApp` la saca del caché y repite la carga, también si el reintento falla. Se anuncia como un botón «Reintentar cargar la foto».
 - El estado de un controlador guarda solo la referencia de una imagen, nunca la imagen.
 - Al pellizcar en el visor, el contenido de fondo no se mueve.
 

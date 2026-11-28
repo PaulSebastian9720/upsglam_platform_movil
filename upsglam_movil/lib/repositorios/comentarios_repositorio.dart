@@ -1,31 +1,40 @@
 import 'package:upsglam_movil/modelos/comentario.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
+import 'package:upsglam_movil/modelos/pagina.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
 
-/// Única fuente de los comentarios. Hoy lee datos de prueba.
+/// Única fuente de los comentarios. Los errores llegan como `FalloApi`; una
+/// publicación que no existe o no es visible responde 404.
 class ComentariosRepositorio {
-  ComentariosRepositorio(this._datos);
+  ComentariosRepositorio(this._api);
 
-  final DatosPruebaService _datos;
+  final ApiService _api;
 
   /// Del más antiguo al más nuevo: el último queda junto al campo de escribir.
-  Future<List<Comentario>> dePublicacion(String publicacionId) async =>
-      _datos.comentarios.where((c) => c.publicacionId == publicacionId).toList()
-        ..sort((a, b) => a.creado.compareTo(b.creado));
+  Future<Pagina<Comentario>> dePublicacion(
+    String publicacionId, {
+    String? cursor,
+    int? limite,
+  }) async => Pagina.deJson(
+    await _api.get(
+      _ruta(publicacionId),
+      consulta: {'limite': ?limite?.toString(), 'cursor': ?cursor},
+    ),
+    (datos) => Comentario.deJson(datos, publicacionId: publicacionId),
+  );
 
-  Future<Comentario> comentar(String publicacionId, String texto) async {
-    final comentario = Comentario(
-      id: _datos.nuevoId('c'),
-      publicacionId: publicacionId,
-      autor: _datos.perfiles[DatosPruebaService.yoId]!.autor,
-      texto: texto.trim(),
-      creado: DateTime.now(),
-    );
-    _datos.comentarios.add(comentario);
-    final i = _datos.publicaciones.indexWhere((p) => p.id == publicacionId);
-    if (i >= 0) {
-      final p = _datos.publicaciones[i];
-      _datos.publicaciones[i] = p.copyWith(comentarios: p.comentarios + 1);
-    }
-    return comentario;
+  /// El texto va sin los espacios de los extremos; admite de 1 a 300
+  /// caracteres.
+  Future<Comentario> comentar(String publicacionId, String texto) async =>
+      Comentario.deJson(
+        await _api.post(_ruta(publicacionId), cuerpo: {'texto': texto.trim()}),
+        publicacionId: publicacionId,
+      );
+
+  /// Lo puede eliminar quien lo escribió o el autor de la publicación.
+  Future<void> eliminar(String comentarioId) async {
+    await _api.delete('/comentarios/${Uri.encodeComponent(comentarioId)}');
   }
+
+  String _ruta(String publicacionId) =>
+      '/publicaciones/${Uri.encodeComponent(publicacionId)}/comentarios';
 }

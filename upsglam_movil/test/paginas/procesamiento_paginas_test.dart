@@ -20,7 +20,6 @@ import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 
 import '../repositorios_falsos.dart';
@@ -157,6 +156,30 @@ void main() {
       expect(foto.procesamientoId, 'n1');
     });
 
+    testWidgets(
+      'Publicar con la foto original pide elegir un filtro y no avanza',
+      (tester) async {
+        await abrir(tester);
+        await tester.tap(find.text('Publicar'));
+        await tester.pumpAndSettle();
+        expect(find.text('Elige un filtro para publicar'), findsOneWidget);
+        expect(extras, isEmpty);
+        expect(find.text('publicar'), findsNothing);
+      },
+    );
+
+    testWidgets('al volver a Original ya no se puede publicar', (tester) async {
+      await abrir(tester);
+      await tester.tap(find.text('Nitidez'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Original'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Elige un filtro para publicar'), findsOneWidget);
+      expect(extras, isEmpty);
+    });
+
     for (final (fallo, mensaje) in [
       (_ocupado, 'Hay mucha gente aplicando filtros'),
       (
@@ -280,7 +303,7 @@ void main() {
         providers: [
           Provider<PerfilRepositorio>.value(value: PerfilesFalsos()),
           Provider<PublicacionesRepositorio>.value(
-            value: PublicacionesRepositorio(DatosPruebaService()),
+            value: PublicacionesFalsas(),
           ),
           Provider<ProcesamientoRepositorio>.value(value: procesamientos),
         ],

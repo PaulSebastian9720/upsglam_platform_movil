@@ -12,7 +12,7 @@ lib/
   tema/                  app_theme.dart (único lugar de colores y medidas) y tema_controller.dart (modo elegido)
   rutas/                 navegación
   modelos/               un archivo por modelo: perfil, autor, pagina, publicacion, comentario, procesamiento, filtro, foto
-  servicios/             un archivo por servicio: camara, galeria (selector y guardado en la galería), imagen, descarga, preferencias, datos_prueba; sesion/ (SesionService) y api/ (ApiService) en carpetas propias
+  servicios/             un archivo por servicio: camara, galeria (selector y guardado en la galería), imagen, descarga, preferencias; sesion/ (SesionService) y api/ (ApiService) en carpetas propias
   repositorios/          un archivo por dato: sesion, publicaciones, comentarios, perfil, procesamiento, seguidos, fotos
   componentes/           un archivo por pieza reutilizable en dos o más páginas
   paginas/<pagina>/      la página, su controlador y sus piezas propias

@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:upsglam_movil/modelos/publicacion.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
+import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
+import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
@@ -19,8 +21,10 @@ class OtroPerfilController extends ChangeNotifier {
   final SeguidosRepositorio _seguidos;
   final String id;
 
+  /// Le dice a la cuadrícula que vuelva a pedir la primera página.
+  final control = ControlListaPaginada();
+
   Perfil? _perfil;
-  List<Publicacion> _lista = const [];
   bool _cargando = false;
   bool _fallo = false;
   bool _enviando = false;
@@ -29,13 +33,16 @@ class OtroPerfilController extends ChangeNotifier {
   /// Nulo mientras llega por primera vez.
   Perfil? get perfil => _perfil;
 
-  /// Las privadas ya vienen filtradas por el repositorio.
-  List<Publicacion> get publicaciones => _lista;
   bool get cargando => _cargando;
   bool get fallo => _fallo;
 
   /// Uno no se sigue a sí mismo.
   bool get esMio => id == _perfiles.miId;
+
+  /// Una página de sus publicaciones; el servidor solo incluye las públicas.
+  /// El cursor es nulo en la primera.
+  Future<Pagina<Publicacion>> pagina(String? cursor) =>
+      _publicaciones.deUsuario(id, cursor: cursor);
 
   /// Al recargar se mantiene lo que había mientras llega lo nuevo.
   Future<void> cargar() async {
@@ -45,14 +52,8 @@ class OtroPerfilController extends ChangeNotifier {
       _fallo = false;
     });
     try {
-      final (perfil, lista) = await (
-        _perfiles.perfil(id),
-        _publicaciones.deUsuario(id),
-      ).wait;
-      _cambiar(() {
-        _perfil = perfil;
-        _lista = lista;
-      });
+      final perfil = await _perfiles.perfil(id);
+      _cambiar(() => _perfil = perfil);
     } catch (_) {
       _cambiar(() => _fallo = true);
     } finally {
