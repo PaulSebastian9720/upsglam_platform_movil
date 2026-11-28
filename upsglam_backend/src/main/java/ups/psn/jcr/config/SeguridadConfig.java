@@ -21,7 +21,7 @@ import ups.psn.jcr.comun.EscritorProblemas;
 
 /**
  * Servidor de recursos JWT: valida los tokens ES256 de Supabase Auth (emisor, firma por JWKS,
- * vigencia y audiencia). Solo {@code GET /api/salud} es pública; el resto exige token.
+ * vigencia y audiencia). Solo {@code GET /api/salud} y {@code GET /api/usuarios/disponible} son públicas; el resto exige token.
  */
 @Configuration
 @EnableWebFluxSecurity
@@ -44,7 +44,7 @@ public class SeguridadConfig {
 				.requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
 				.securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
 				.authorizeExchange(rutas -> rutas
-						.pathMatchers(HttpMethod.GET, "/salud").permitAll()
+						.pathMatchers(HttpMethod.GET, "/salud", "/usuarios/disponible").permitAll()
 						.anyExchange().authenticated())
 				.exceptionHandling(errores -> errores
 						.authenticationEntryPoint(noAutenticado)
