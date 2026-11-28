@@ -5,10 +5,10 @@ Un elemento se convierte en componente cuando se usa en dos o más páginas. Si 
 | Componente | Para qué | Recibe |
 |---|---|---|
 | BarraPrincipal | Menú inferior | pestaña activa |
-| AppAlerta | Todas las alertas | tipo de alerta |
+| AppAlerta | Todas las alertas y confirmaciones | tipo de alerta, vista previa opcional que sustituye al icono |
 | BotonPrincipal | Acción amarilla | texto, acción, cargando |
 | BotonSecundario | Acción con borde | texto, icono, acción, cargando |
-| CampoTexto | Todos los campos, con etiqueta flotante: aparece dentro del campo y sube al borde al enfocarlo | etiqueta, validador, tipo, líneas |
+| CampoTexto | Todos los campos, con etiqueta flotante: aparece dentro del campo y sube al borde al enfocarlo. Con un error visible se revalida con cada cambio ([06](06-formularios.md#cuándo-se-valida)) | etiqueta, validador, tipo, líneas, dato del que depende |
 | AppIcono | Todos los iconos | nombre, tamaño, color, descripción |
 | ImagenApp | Todas las fotos | origen, marco |
 | VisorImagen | Zoom en ventana nueva: solo la foto de perfil | imagen |

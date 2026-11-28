@@ -39,6 +39,18 @@ class _LoginVistaState extends State<_LoginVista> {
 
   String _par() => '${_correo.text.trim().toLowerCase()}\n${_clave.text}';
 
+  @override
+  void initState() {
+    super.initState();
+    // El rechazo se olvida en cuanto se edita el correo o la contraseña.
+    _correo.addListener(_olvidarRechazo);
+    _clave.addListener(_olvidarRechazo);
+  }
+
+  void _olvidarRechazo() {
+    if (_rechazado != null && _par() != _rechazado) _rechazado = null;
+  }
+
   String? _validarClave(String? valor) =>
       Validadores.claveObligatoria(valor) ??
       (_rechazado != null && _par() == _rechazado
@@ -133,6 +145,9 @@ class _LoginVistaState extends State<_LoginVista> {
                                       pista: 'Tu contraseña',
                                       controlador: _clave,
                                       validador: _validarClave,
+                                      // El error de credenciales depende
+                                      // también del correo.
+                                      revalida: _correo,
                                       esClave: true,
                                       accion: TextInputAction.done,
                                       autocompletar: const [

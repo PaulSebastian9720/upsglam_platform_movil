@@ -27,7 +27,9 @@ enum TipoAlerta {
     Iconos.eliminar,
     'Eliminar',
     destructiva: true,
-  );
+  ),
+  usarFotoPerfil('¿Usar esta foto de perfil?', Iconos.camara, 'Usar foto'),
+  publicarFoto('¿Publicar esta foto?', Iconos.enviar, 'Publicar');
 
   const TipoAlerta(
     this.mensaje,
@@ -46,15 +48,22 @@ enum TipoAlerta {
 
 /// Única alerta de la app. Nadie más abre diálogos.
 class AppAlerta extends StatelessWidget {
-  const AppAlerta._(this.tipo);
+  const AppAlerta._(this.tipo, this.vistaPrevia);
 
   final TipoAlerta tipo;
+  final Widget? vistaPrevia;
 
-  /// Verdadero si la persona eligió la acción.
-  static Future<bool> mostrar(BuildContext context, TipoAlerta tipo) async =>
+  /// Verdadero si la persona eligió la acción. Con [vistaPrevia], por
+  /// ejemplo la foto elegida recortada en círculo, ese contenido ocupa el
+  /// lugar del icono.
+  static Future<bool> mostrar(
+    BuildContext context,
+    TipoAlerta tipo, {
+    Widget? vistaPrevia,
+  }) async =>
       await showDialog<bool>(
         context: context,
-        builder: (_) => AppAlerta._(tipo),
+        builder: (_) => AppAlerta._(tipo, vistaPrevia),
       ) ??
       false;
 
@@ -68,11 +77,12 @@ class AppAlerta extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: AppEspacio.s),
-            AppIcono(
-              tipo.icono,
-              tamano: AppMedida.iconoAlerta,
-              color: tema.colorScheme.error,
-            ),
+            vistaPrevia ??
+                AppIcono(
+                  tipo.icono,
+                  tamano: AppMedida.iconoAlerta,
+                  color: tema.colorScheme.error,
+                ),
             const SizedBox(height: AppEspacio.m),
             Text(
               tipo.mensaje,

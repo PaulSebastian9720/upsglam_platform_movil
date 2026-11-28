@@ -43,6 +43,23 @@ class _RegistroVistaState extends State<_RegistroVista> {
   final _confirmacion = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // Un rechazo del servidor se olvida en cuanto se edita su campo.
+    _correo.addListener(() {
+      if (_existente != null &&
+          _correo.text.trim().toLowerCase() != _existente) {
+        _existente = null;
+      }
+    });
+    _usuario.addListener(() {
+      if (_ocupado != null && _usuario.text.trim().toLowerCase() != _ocupado) {
+        _ocupado = null;
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _nombre.dispose();
     _correo.dispose();
@@ -184,6 +201,7 @@ class _RegistroVistaState extends State<_RegistroVista> {
                                       validador: Validadores.confirmacion(
                                         () => _clave.text,
                                       ),
+                                      revalida: _clave,
                                       esClave: true,
                                       accion: TextInputAction.done,
                                       autocompletar: const [

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/app_alerta.dart';
+import 'package:upsglam_movil/componentes/avatar_usuario.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
@@ -104,6 +105,23 @@ class _FormularioState extends State<_Formulario> {
       (valor == _descripcionRechazada ? Validadores.datoRechazado : null);
 
   @override
+  void initState() {
+    super.initState();
+    // Un rechazo del servidor se olvida en cuanto se edita su campo.
+    _nombre.addListener(() {
+      if (_nombreRechazado != null && _nombre.text != _nombreRechazado) {
+        _nombreRechazado = null;
+      }
+    });
+    _descripcion.addListener(() {
+      if (_descripcionRechazada != null &&
+          _descripcion.text != _descripcionRechazada) {
+        _descripcionRechazada = null;
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _nombre.dispose();
     _usuario.dispose();
@@ -154,37 +172,79 @@ class _FormularioState extends State<_Formulario> {
     }
   }
 
-  /// Elige la foto y la sube; las alertas piden otra foto o reintentar.
-  Future<void> _cambiarFoto({bool reintentar = false}) async {
+  /// Elige la foto, la muestra recortada en círculo y solo con "Usar foto" la
+  /// sube; las alertas piden otra foto o reintentar.
+  Future<void> _cambiarFoto() async {
     final controlador = context.read<EditarPerfilController>();
-    final resultado = await controlador.cambiarFoto(reintentar: reintentar);
+    final resultado = await controlador.elegirFoto();
+    if (!mounted) return;
+    switch (resultado) {
+      case ResultadoFoto.elegida:
+        final foto = controlador.fotoElegida!;
+        final usar = await AppAlerta.mostrar(
+          context,
+          TipoAlerta.usarFotoPerfil,
+          vistaPrevia: AvatarUsuario(
+            imagen: foto.ruta,
+            usuario: widget.perfil.usuario,
+            tamano: AppMedida.avatarEditar,
+          ),
+        );
+        if (!mounted) return;
+        if (usar) {
+          await _subirFoto();
+        } else {
+          await controlador.descartarPendiente();
+        }
+      case ResultadoFoto.archivoNoValido:
+        await _pedirOtra(TipoAlerta.archivoNoValido);
+      case ResultadoFoto.fallo:
+        _avisarFallo();
+      case ResultadoFoto.fotoMuyGrande ||
+          ResultadoFoto.sinConexion ||
+          ResultadoFoto.cambiada ||
+          ResultadoFoto.cancelada ||
+          null:
+        break;
+    }
+  }
+
+  /// Sube la foto confirmada; sin conexión se ofrece repetir el envío.
+  Future<void> _subirFoto() async {
+    final controlador = context.read<EditarPerfilController>();
+    final resultado = await controlador.subirFoto();
     if (!mounted) return;
     switch (resultado) {
       case ResultadoFoto.archivoNoValido:
-        if (await AppAlerta.mostrar(context, TipoAlerta.archivoNoValido) &&
-            mounted) {
-          await _cambiarFoto();
-        }
+        await _pedirOtra(TipoAlerta.archivoNoValido);
       case ResultadoFoto.fotoMuyGrande:
-        if (await AppAlerta.mostrar(context, TipoAlerta.fotoMuyGrande) &&
-            mounted) {
-          await _cambiarFoto();
-        }
+        await _pedirOtra(TipoAlerta.fotoMuyGrande);
       case ResultadoFoto.sinConexion:
         final otra = await AppAlerta.mostrar(context, TipoAlerta.sinConexion);
         if (otra && mounted) {
-          await _cambiarFoto(reintentar: true);
+          await _subirFoto();
         } else {
           await controlador.descartarPendiente();
         }
       case ResultadoFoto.fallo:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo cambiar la foto')),
-        );
-      case ResultadoFoto.cambiada || ResultadoFoto.cancelada || null:
+        _avisarFallo();
+      case ResultadoFoto.elegida ||
+          ResultadoFoto.cambiada ||
+          ResultadoFoto.cancelada ||
+          null:
         break;
     }
   }
+
+  Future<void> _pedirOtra(TipoAlerta alerta) async {
+    if (await AppAlerta.mostrar(context, alerta) && mounted) {
+      await _cambiarFoto();
+    }
+  }
+
+  void _avisarFallo() => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(const SnackBar(content: Text('No se pudo cambiar la foto')));
 
   @override
   Widget build(BuildContext context) {

@@ -112,13 +112,51 @@ void main() {
       expect(find.text('Correo o contraseña incorrectos'), findsOneWidget);
       expect(find.byType(LoginPage), findsOneWidget);
       expect(tester.getTopLeft(find.text('Iniciar sesión')), antes);
-      // Al cambiar la contraseña, el error desaparece.
+      // Al cambiar la contraseña, el error desaparece sin salir del campo.
       await tester.enterText(find.byType(TextFormField).last, 'Otra123!');
-      await tester.tap(find.byType(TextFormField).first);
-      await tester.pumpAndSettle();
-      FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       expect(find.text('Correo o contraseña incorrectos'), findsNothing);
+    });
+
+    testWidgets('el error de credenciales también se va al editar el correo', (
+      tester,
+    ) async {
+      await abrir(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.credencialesIncorrectas);
+      await iniciar(tester);
+      expect(find.text('Correo o contraseña incorrectos'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'otra@correo.com',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Correo o contraseña incorrectos'), findsNothing);
+    });
+
+    testWidgets('el error de un campo se corrige mientras se escribe', (
+      tester,
+    ) async {
+      await abrir(tester);
+      final correo = find.byType(TextFormField).first;
+      // Antes del primer error no se valida mientras se escribe.
+      await tester.enterText(correo, 'ana');
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe un correo válido'), findsNothing);
+      // Al salir del campo aparece el error.
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe un correo válido'), findsOneWidget);
+      // Con el error visible, cada cambio se vuelve a validar.
+      await tester.enterText(correo, 'ana@correo');
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe un correo válido'), findsOneWidget);
+      await tester.enterText(correo, 'ana@correo.com');
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe un correo válido'), findsNothing);
+      // Ya corregido, vuelve a no validarse hasta salir del campo.
+      await tester.enterText(correo, 'ana');
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe un correo válido'), findsNothing);
     });
 
     testWidgets('sin conexión muestra la alerta y Reintentar repite', (
@@ -177,6 +215,69 @@ void main() {
       expect(find.text('Ese usuario ya existe'), findsOneWidget);
       expect(find.text('Ese correo ya tiene cuenta'), findsNothing);
       expect(find.byType(RegistroPage), findsOneWidget);
+    });
+
+    testWidgets('el error del usuario se corrige sin salir del campo', (
+      tester,
+    ) async {
+      await abrirRegistro(tester);
+      const mensaje = 'Usa de 3 a 20 letras, números, punto o guion bajo';
+      final usuario = find.byType(TextFormField).at(2);
+      await tester.enterText(usuario, 'a b');
+      await tester.pumpAndSettle();
+      expect(find.text(mensaje), findsNothing);
+      await tester.tap(find.text('Crear cuenta').last);
+      await tester.pumpAndSettle();
+      expect(find.text(mensaje), findsOneWidget);
+      await tester.enterText(usuario, 'ana_p');
+      await tester.pumpAndSettle();
+      expect(find.text(mensaje), findsNothing);
+    });
+
+    testWidgets('la confirmación se revalida al cambiar la contraseña', (
+      tester,
+    ) async {
+      await abrirRegistro(tester);
+      final campos = find.byType(TextFormField);
+      await tester.enterText(campos.at(3), 'Clave123!');
+      await tester.enterText(campos.at(4), 'Otra123!');
+      await tester.tap(find.text('Crear cuenta').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Las contraseñas no coinciden'), findsOneWidget);
+      await tester.enterText(campos.at(3), 'Otra123!');
+      await tester.pumpAndSettle();
+      expect(find.text('Las contraseñas no coinciden'), findsNothing);
+    });
+
+    testWidgets('el usuario ocupado se borra al editar el campo', (
+      tester,
+    ) async {
+      await abrirRegistro(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.usuarioOcupado);
+      await llenarRegistro(tester);
+      expect(find.text('Ese usuario ya existe'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).at(2), 'ana_p2');
+      await tester.pumpAndSettle();
+      expect(find.text('Ese usuario ya existe'), findsNothing);
+      // Volver al valor rechazado no lo marca de nuevo hasta enviar otra vez.
+      await tester.enterText(find.byType(TextFormField).at(2), 'ana_p');
+      await tester.pumpAndSettle();
+      expect(find.text('Ese usuario ya existe'), findsNothing);
+    });
+
+    testWidgets('el correo existente se borra al editar el campo', (
+      tester,
+    ) async {
+      await abrirRegistro(tester);
+      sesion.fallo = const FalloSesion(TipoFalloSesion.correoExistente);
+      await llenarRegistro(tester);
+      expect(find.text('Ese correo ya tiene cuenta'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'otra@correo.com',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ese correo ya tiene cuenta'), findsNothing);
     });
 
     testWidgets('sin conexión muestra la alerta', (tester) async {

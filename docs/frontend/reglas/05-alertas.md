@@ -14,6 +14,15 @@ Todas las alertas se muestran con el componente `AppAlerta`. Ninguna otra parte 
 | filtrosNoDisponibles | Los filtros no están disponibles | alerta | Reintentar |
 | sinConexion | No hay conexión | alerta | Reintentar |
 | eliminarPublicacion | ¿Eliminar esta publicación? | eliminar | Eliminar |
+| usarFotoPerfil | ¿Usar esta foto de perfil? | La vista previa de la foto | Usar foto |
+| publicarFoto | ¿Publicar esta foto? | enviar | Publicar |
+
+## Confirmaciones
+Algunas alertas no avisan de un error, sino que piden confirmar una acción antes de ejecutarla. Usan el mismo componente y los mismos dos botones; si se elige Cancelar, no ocurre nada y se conserva lo que la persona había hecho.
+
+- **Publicar.** Al pulsar Publicar, una vez superada la validación del texto, se muestra `publicarFoto`. Solo con Publicar se envía la publicación; con Cancelar se vuelve al formulario con el texto escrito.
+- **Cambiar la foto de perfil.** Al elegir una foto de la galería, `usarFotoPerfil` muestra la foto recortada en círculo, con el tamaño y la forma que tendrá en Editar perfil (`AvatarUsuario` con `avatarEditar`), en lugar del icono. Solo con Usar foto se sube; con Cancelar se descarta la copia temporal y el avatar no cambia. Los errores de la subida (`fotoMuyGrande`, `archivoNoValido` y `sinConexion`) se muestran después, con sus propias alertas.
+- Eliminar una publicación sigue pidiendo confirmación con `eliminarPublicacion`.
 
 ## De error a alerta
 La conversión de errores en alertas se hace en un único lugar, `ApiService` (`servicios/api`), a partir de los códigos de respuesta del backend y nunca de sus textos. El servicio lanza un `FalloApi` con el código HTTP, el `codigo` del cuerpo, el `campo` (si lo hay) y el tipo de alerta correspondiente; el controlador lo recibe a través del repositorio y la página muestra la alerta con `AppAlerta`.
@@ -34,7 +43,7 @@ Códigos HTTP, según el [contrato del backend](../../backend/api.md):
 ## Cuándo no usar alerta
 - Dato mal escrito: se muestra el error bajo el campo.
 - Filtro que falló en el historial: se indica en la rueda del filtro.
-- Confirmación de una acción exitosa: se muestra un aviso breve, sin botones.
+- Confirmación de una acción exitosa: se muestra un aviso breve, sin botones. No debe confundirse con la confirmación previa a una acción, que sí usa alerta (véase [Confirmaciones](#confirmaciones)).
 
 ## Comportamiento requerido
 - No se muestran dos alertas al mismo tiempo.

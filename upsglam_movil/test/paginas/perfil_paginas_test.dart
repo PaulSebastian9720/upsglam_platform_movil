@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/app_alerta.dart';
+import 'package:upsglam_movil/componentes/avatar_usuario.dart';
+import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
@@ -134,21 +136,124 @@ void main() {
       expect(find.text('No hay conexión'), findsOneWidget);
     });
 
-    testWidgets('cambiar la foto la sube y la alerta pide otra si es grande', (
+    testWidgets('elegir la foto muestra la vista previa y no sube nada', (
       tester,
     ) async {
       await abrir(tester, const EditarPerfilPage());
-      fotos.alElegir = () => const Foto(ruta: 'a.webp');
+      fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');
+      await tester.tap(find.bySemanticsLabel('Cambiar foto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppAlerta), findsOneWidget);
+      expect(find.text('¿Usar esta foto de perfil?'), findsOneWidget);
+      expect(find.text('Usar foto'), findsOneWidget);
+      expect(find.text('Cancelar'), findsOneWidget);
+      // La vista previa es el avatar redondo, del tamaño de Editar perfil.
+      final vista = find.descendant(
+        of: find.byType(AppAlerta),
+        matching: find.byType(AvatarUsuario),
+      );
+      expect(vista, findsOneWidget);
+      expect(
+        tester.widget<AvatarUsuario>(vista).tamano,
+        AppMedida.avatarEditar,
+      );
+      expect(
+        find.descendant(of: vista, matching: find.byType(ClipOval)),
+        findsOneWidget,
+      );
+      expect(perfiles.avatares, isEmpty);
+    });
+
+    testWidgets('Cancelar en la vista previa no sube y borra la copia', (
+      tester,
+    ) async {
+      await abrir(tester, const EditarPerfilPage());
+      fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');
+      await tester.tap(find.bySemanticsLabel('Cambiar foto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppAlerta), findsNothing);
+      expect(perfiles.avatares, isEmpty);
+      expect(fotos.descartadas, 1);
+    });
+
+    testWidgets('Usar foto sube la foto elegida', (tester) async {
+      await abrir(tester, const EditarPerfilPage());
+      fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');
+      await tester.tap(find.bySemanticsLabel('Cambiar foto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Usar foto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppAlerta), findsNothing);
+      expect(perfiles.avatares.single.ruta, '/tmp/a.webp');
+    });
+
+    testWidgets('si la foto es muy grande, la alerta pide otra', (
+      tester,
+    ) async {
+      await abrir(tester, const EditarPerfilPage());
+      fotos.alElegir = () => const Foto(ruta: '/tmp/a.webp');
       perfiles.fallo = const FalloApi(
         estado: 413,
         alerta: TipoAlerta.fotoMuyGrande,
       );
       await tester.tap(find.bySemanticsLabel('Cambiar foto'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Usar foto'));
+      await tester.pumpAndSettle();
       expect(find.text('La foto es muy grande'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(perfiles.avatares, hasLength(1));
+    });
+
+    testWidgets('sin conexión al subir, Reintentar repite con la misma foto', (
+      tester,
+    ) async {
+      await abrir(tester, const EditarPerfilPage());
+      var elegidas = 0;
+      fotos.alElegir = () {
+        elegidas++;
+        return const Foto(ruta: '/tmp/a.webp');
+      };
+      perfiles.fallo = const FalloApi(alerta: TipoAlerta.sinConexion);
+      await tester.tap(find.bySemanticsLabel('Cambiar foto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Usar foto'));
+      await tester.pumpAndSettle();
+      expect(find.text('No hay conexión'), findsOneWidget);
+      perfiles.fallo = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(elegidas, 1);
+      expect(perfiles.avatares, hasLength(2));
+    });
+
+    testWidgets('el error del nombre desaparece al corregirlo', (tester) async {
+      await abrir(tester, const EditarPerfilPage());
+      final nombre = find.byType(TextFormField).first;
+      await tester.enterText(nombre, 'Ab');
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe tu nombre completo'), findsOneWidget);
+      // Sin salir del campo, el error se va al escribir un valor correcto.
+      await tester.enterText(nombre, 'Ana Paz');
+      await tester.pumpAndSettle();
+      expect(find.text('Escribe tu nombre completo'), findsNothing);
+    });
+
+    testWidgets('un dato rechazado por el servidor se borra al editarlo', (
+      tester,
+    ) async {
+      await abrir(tester, const EditarPerfilPage());
+      perfiles.fallo = const FalloApi(estado: 422, campo: 'nombre');
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      expect(find.text(Validadores.datoRechazado), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'Ana Pérez');
+      await tester.pumpAndSettle();
+      expect(find.text(Validadores.datoRechazado), findsNothing);
     });
   });
 }

@@ -57,7 +57,7 @@ abstract final class Validadores {
   static String? usuario(String? valor) =>
       _usuario.hasMatch((valor ?? '').trim())
       ? null
-      : 'Usa de 3 a 20 letras, números, punto o _';
+      : 'Usa de 3 a 20 letras, números, punto o guion bajo';
 
   static String? descripcion(String? valor) =>
       _maximo(valor, maximoDescripcion);

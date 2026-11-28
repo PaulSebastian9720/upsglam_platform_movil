@@ -4,6 +4,8 @@
 1. Al salir del campo (`AutovalidateMode.onUnfocus`, [fuente](https://docs.flutter.dev/cookbook/forms/validation)).
 2. Al enviar el formulario se validan todos los campos y el foco pasa al primero con error.
 3. No se valida mientras se escribe por primera vez en un campo.
+4. Un campo que ya muestra un error se vuelve a validar con cada cambio. El error se actualiza o desaparece en cuanto el valor es correcto, sin necesidad de salir del campo. Una vez corregido, el campo vuelve a validarse solo al salir.
+5. Cuando la validez de un campo depende de otro, `CampoTexto` recibe ese dato en `revalida` y repite la validación si el otro cambia mientras hay un error. Así ocurre con la confirmación de la contraseña, que se revalida al editar la contraseña, y con el error de credenciales bajo la contraseña, que se revalida al editar el correo.
 
 ## Presentación del error
 - Bajo cada campo hay siempre una línea reservada, con o sin error, de modo que al aparecer el mensaje ningún elemento cambia de posición.
@@ -14,7 +16,7 @@
 |---|---|---|
 | Correo | Obligatorio, formato correcto, sin espacios, en minúsculas | Escribe un correo válido |
 | Nombre completo | Obligatorio, 3 a 60 caracteres sin contar espacios al inicio ni al final; se puede editar | Escribe tu nombre completo |
-| Usuario | 3 a 20; letras, números, punto y guion bajo | Usa de 3 a 20 letras, números, punto o _ |
+| Usuario | 3 a 20; letras, números, punto y guion bajo | Usa de 3 a 20 letras, números, punto o guion bajo |
 | | Único, sin distinguir mayúsculas; lo confirma el servidor al crear la cuenta | Ese usuario ya existe |
 | | No se puede cambiar después de crear la cuenta | En Editar perfil se muestra como solo lectura |
 | Correo (perfil) | No se puede cambiar | En Editar perfil se muestra como solo lectura |
@@ -36,7 +38,7 @@
 - Las validaciones se definen en `utilidades/`, no en las páginas.
 
 ## Errores del servidor
-El error llega del servidor por su código, nunca por su texto, y se muestra mientras el campo conserve el valor rechazado. Los cuatro casos de la tabla están implementados.
+El error llega del servidor por su código, nunca por su texto, y se muestra bajo el campo al que corresponde. En cuanto se edita ese campo, el error se borra, sin esperar a salir de él ni a enviar de nuevo; si el valor rechazado se vuelve a enviar y el servidor lo rechaza otra vez, el error reaparece. Los cuatro casos de la tabla están implementados.
 
 | Caso | Dónde | Mensaje |
 |---|---|---|

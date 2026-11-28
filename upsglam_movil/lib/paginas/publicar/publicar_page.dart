@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
@@ -36,6 +37,7 @@ class _PublicarVista extends StatefulWidget {
 class _PublicarVistaState extends State<_PublicarVista> {
   final _formulario = GlobalKey<FormState>();
   final _texto = TextEditingController();
+  bool _confirmando = false;
 
   @override
   void dispose() {
@@ -44,8 +46,17 @@ class _PublicarVistaState extends State<_PublicarVista> {
   }
 
   Future<void> _publicar() async {
+    if (_confirmando) return;
     FocusScope.of(context).unfocus();
     if (!_formulario.currentState!.validate()) return;
+    // Publicar es visible para los demás: se confirma antes de enviar.
+    _confirmando = true;
+    final confirmada = await AppAlerta.mostrar(
+      context,
+      TipoAlerta.publicarFoto,
+    );
+    _confirmando = false;
+    if (!confirmada || !mounted) return;
     final publicado = await context.read<PublicarController>().publicar(
       _texto.text,
     );

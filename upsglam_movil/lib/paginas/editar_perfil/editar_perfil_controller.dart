@@ -20,6 +20,8 @@ enum ResultadoGuardado {
 }
 
 enum ResultadoFoto {
+  /// Hay una foto lista para mostrar en la vista previa; aún no se subió.
+  elegida,
   cambiada,
 
   /// La persona cerró la galería sin elegir.
@@ -53,9 +55,10 @@ class EditarPerfilController extends ChangeNotifier {
   bool _subiendoFoto = false;
   bool get subiendoFoto => _subiendoFoto;
 
-  /// Foto elegida que no se pudo subir por falta de conexión, para reintentar
-  /// sin volver a elegirla.
+  /// Foto elegida que aún no se sube: espera la confirmación de la persona o
+  /// un reintento tras una falta de conexión.
   Foto? _pendiente;
+  Foto? get fotoElegida => _pendiente;
 
   bool _cerrado = false;
 
@@ -72,23 +75,40 @@ class EditarPerfilController extends ChangeNotifier {
     _avisar();
   }
 
-  /// Elige una foto de la galería y la sube como avatar. Con [reintentar]
-  /// vuelve a subir la que no se pudo enviar, sin pedir otra. Nulo si ya hay
-  /// una subida en curso.
-  Future<ResultadoFoto?> cambiarFoto({bool reintentar = false}) async {
+  /// Elige una foto de la galería y la deja pendiente para la vista previa;
+  /// no se sube hasta [subirFoto]. Nulo si ya hay una operación en curso.
+  Future<ResultadoFoto?> elegirFoto() async {
     if (_subiendoFoto || _guardando) return null;
     _subiendoFoto = true;
     notifyListeners();
-    Foto? foto;
     try {
-      foto = reintentar ? _pendiente : await _fotos.elegir(paraAvatar: true);
+      await descartarPendiente();
+      final foto = await _fotos.elegir(paraAvatar: true);
       if (foto == null) return ResultadoFoto.cancelada;
       _pendiente = foto;
+      return ResultadoFoto.elegida;
+    } on ArchivoNoValido {
+      return ResultadoFoto.archivoNoValido;
+    } catch (_) {
+      return ResultadoFoto.fallo;
+    } finally {
+      _subiendoFoto = false;
+      _avisar();
+    }
+  }
+
+  /// Sube como avatar la foto elegida. Si no se pudo enviar por falta de
+  /// conexión, la foto sigue pendiente y se puede repetir sin elegir otra.
+  /// Nulo si ya hay una operación en curso o no hay foto elegida.
+  Future<ResultadoFoto?> subirFoto() async {
+    final foto = _pendiente;
+    if (foto == null || _subiendoFoto || _guardando) return null;
+    _subiendoFoto = true;
+    notifyListeners();
+    try {
       _perfil = await _perfiles.cambiarAvatar(foto);
       await descartarPendiente();
       return ResultadoFoto.cambiada;
-    } on ArchivoNoValido {
-      return ResultadoFoto.archivoNoValido;
     } on FalloApi catch (e) {
       final resultado = e.sinConexion
           ? ResultadoFoto.sinConexion

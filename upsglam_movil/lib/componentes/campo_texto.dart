@@ -4,8 +4,10 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/componentes/app_icono.dart';
 
 /// Campo con etiqueta flotante: el nombre va dentro de la caja y sube al
-/// borde al tocarla o al tener texto. Se valida al salir y la línea del error
-/// está siempre reservada, para que nada se mueva cuando aparece.
+/// borde al tocarla o al tener texto. Antes del primer error se valida al
+/// salir; con un error visible se vuelve a validar con cada cambio, de modo que
+/// desaparece en cuanto el valor es correcto. La línea del error está siempre
+/// reservada, para que nada se mueva cuando aparece.
 class CampoTexto extends StatefulWidget {
   const CampoTexto({
     super.key,
@@ -21,6 +23,7 @@ class CampoTexto extends StatefulWidget {
     this.lineas = 1,
     this.foco,
     this.soloLectura = false,
+    this.revalida,
   });
 
   final String etiqueta;
@@ -41,12 +44,45 @@ class CampoTexto extends StatefulWidget {
   /// Se ve, se puede copiar, pero no se puede cambiar.
   final bool soloLectura;
 
+  /// Otro dato del que depende el validador, como la contraseña respecto de
+  /// su confirmación: si cambia mientras este campo muestra un error, se
+  /// vuelve a validar.
+  final Listenable? revalida;
+
   @override
   State<CampoTexto> createState() => _CampoTextoState();
 }
 
 class _CampoTextoState extends State<CampoTexto> {
   late bool _oculta = widget.esClave;
+  final _campo = GlobalKey<FormFieldState<String>>();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.revalida?.addListener(_revalidar);
+  }
+
+  @override
+  void didUpdateWidget(CampoTexto anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.revalida != widget.revalida) {
+      anterior.revalida?.removeListener(_revalidar);
+      widget.revalida?.addListener(_revalidar);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.revalida?.removeListener(_revalidar);
+    super.dispose();
+  }
+
+  /// Solo un campo que ya muestra un error se valida mientras se escribe.
+  void _revalidar() {
+    final campo = _campo.currentState;
+    if (campo != null && campo.hasError) campo.validate();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,12 +91,15 @@ class _CampoTextoState extends State<CampoTexto> {
     // campo activo siempre quede visible.
     final teclado = MediaQuery.viewInsetsOf(context).bottom;
     return TextFormField(
+      key: _campo,
       controller: widget.controlador,
       focusNode: widget.foco,
       readOnly: widget.soloLectura,
       minLines: widget.lineas,
       maxLines: widget.lineas,
       validator: widget.validador,
+      // Se ejecuta después de que el campo toma el valor nuevo.
+      onChanged: (_) => _revalidar(),
       autovalidateMode: AutovalidateMode.onUnfocus,
       keyboardType:
           widget.teclado ??

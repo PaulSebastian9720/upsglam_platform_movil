@@ -179,44 +179,87 @@ void main() {
     });
 
     group('cambiarFoto', () {
-      test('sube la foto elegida y descarta la copia', () async {
+      Future<EditarPerfilController> conFoto() async {
         final c = await cargado();
         fotos.alElegir = () => const Foto(ruta: 'a.webp');
-        expect(await c.cambiarFoto(), ResultadoFoto.cambiada);
+        return c;
+      }
+
+      test('elegir deja la foto para la vista previa sin subirla', () async {
+        final c = await conFoto();
+        expect(await c.elegirFoto(), ResultadoFoto.elegida);
         expect(fotos.paraAvatares, [true]);
+        expect(c.fotoElegida?.ruta, 'a.webp');
+        expect(perfiles.avatares, isEmpty);
+        expect(c.subiendoFoto, isFalse);
+      });
+
+      test('subir envía la foto elegida y descarta la copia', () async {
+        final c = await conFoto();
+        await c.elegirFoto();
+        expect(await c.subirFoto(), ResultadoFoto.cambiada);
         expect(perfiles.avatares.single.ruta, 'a.webp');
         expect(c.perfil?.avatar, contains('avatares'));
+        expect(c.fotoElegida, isNull);
         expect(fotos.descartadas, 1);
         expect(c.subiendoFoto, isFalse);
       });
 
-      test('cancelar la galería no sube nada', () async {
+      test('cancelar la vista previa descarta la copia y no sube', () async {
+        final c = await conFoto();
+        await c.elegirFoto();
+        await c.descartarPendiente();
+        expect(c.fotoElegida, isNull);
+        expect(fotos.descartadas, 1);
+        expect(perfiles.avatares, isEmpty);
+        expect(await c.subirFoto(), isNull);
+      });
+
+      test('elegir otra foto descarta la que quedaba pendiente', () async {
+        final c = await conFoto();
+        await c.elegirFoto();
+        await c.elegirFoto();
+        expect(fotos.descartadas, 1);
+        expect(c.fotoElegida, isNotNull);
+      });
+
+      test('cancelar la galería no deja nada pendiente', () async {
         final c = await cargado();
-        expect(await c.cambiarFoto(), ResultadoFoto.cancelada);
+        expect(await c.elegirFoto(), ResultadoFoto.cancelada);
+        expect(c.fotoElegida, isNull);
         expect(perfiles.avatares, isEmpty);
       });
 
       test('un archivo que no es foto da archivoNoValido', () async {
         final c = await cargado();
         fotos.alElegir = () => throw const ArchivoNoValido();
-        expect(await c.cambiarFoto(), ResultadoFoto.archivoNoValido);
+        expect(await c.elegirFoto(), ResultadoFoto.archivoNoValido);
         expect(perfiles.avatares, isEmpty);
       });
 
-      test('el 415 y el 413 del backend dan su resultado y limpian', () async {
+      test('un fallo al elegir es un fallo', () async {
         final c = await cargado();
-        fotos.alElegir = () => const Foto(ruta: 'a.webp');
+        fotos.alElegir = () => throw StateError('galería');
+        expect(await c.elegirFoto(), ResultadoFoto.fallo);
+        expect(c.subiendoFoto, isFalse);
+      });
+
+      test('el 415 y el 413 del backend dan su resultado y limpian', () async {
+        final c = await conFoto();
+        await c.elegirFoto();
         perfiles.fallo = const FalloApi(
           estado: 415,
           alerta: TipoAlerta.archivoNoValido,
         );
-        expect(await c.cambiarFoto(), ResultadoFoto.archivoNoValido);
+        expect(await c.subirFoto(), ResultadoFoto.archivoNoValido);
+        await c.elegirFoto();
         perfiles.fallo = const FalloApi(
           estado: 413,
           alerta: TipoAlerta.fotoMuyGrande,
         );
-        expect(await c.cambiarFoto(), ResultadoFoto.fotoMuyGrande);
+        expect(await c.subirFoto(), ResultadoFoto.fotoMuyGrande);
         expect(fotos.descartadas, 2);
+        expect(c.fotoElegida, isNull);
       });
 
       test(
@@ -228,11 +271,13 @@ void main() {
             elegidas++;
             return const Foto(ruta: 'a.webp');
           };
+          await c.elegirFoto();
           perfiles.fallo = const FalloApi(alerta: TipoAlerta.sinConexion);
-          expect(await c.cambiarFoto(), ResultadoFoto.sinConexion);
+          expect(await c.subirFoto(), ResultadoFoto.sinConexion);
           expect(fotos.descartadas, 0);
+          expect(c.fotoElegida, isNotNull);
           perfiles.fallo = null;
-          expect(await c.cambiarFoto(reintentar: true), ResultadoFoto.cambiada);
+          expect(await c.subirFoto(), ResultadoFoto.cambiada);
           expect(elegidas, 1);
           expect(perfiles.avatares, hasLength(2));
           expect(fotos.descartadas, 1);
@@ -240,29 +285,31 @@ void main() {
       );
 
       test('descartar la pendiente borra la copia', () async {
-        final c = await cargado();
-        fotos.alElegir = () => const Foto(ruta: 'a.webp');
+        final c = await conFoto();
+        await c.elegirFoto();
         perfiles.fallo = const FalloApi(alerta: TipoAlerta.sinConexion);
-        await c.cambiarFoto();
+        await c.subirFoto();
         await c.descartarPendiente();
         expect(fotos.descartadas, 1);
       });
 
       test('otro error del backend es un fallo', () async {
-        final c = await cargado();
-        fotos.alElegir = () => const Foto(ruta: 'a.webp');
+        final c = await conFoto();
+        await c.elegirFoto();
         perfiles.fallo = const FalloApi(estado: 502);
-        expect(await c.cambiarFoto(), ResultadoFoto.fallo);
+        expect(await c.subirFoto(), ResultadoFoto.fallo);
+        expect(c.fotoElegida, isNull);
       });
 
       test('mientras sube no se acepta otra elección ni se guarda', () async {
-        final c = await cargado();
-        fotos.alElegir = () => const Foto(ruta: 'a.webp');
+        final c = await conFoto();
+        await c.elegirFoto();
         final espera = perfiles.espera = Completer<void>();
-        final subida = c.cambiarFoto();
+        final subida = c.subirFoto();
         await Future<void>.delayed(Duration.zero);
         expect(c.subiendoFoto, isTrue);
-        expect(await c.cambiarFoto(), isNull);
+        expect(await c.elegirFoto(), isNull);
+        expect(await c.subirFoto(), isNull);
         expect(await c.guardar(nombre: 'Ana', descripcion: ''), isNull);
         espera.complete();
         expect(await subida, ResultadoFoto.cambiada);
