@@ -1,0 +1,11 @@
+# Valores ficticios: las pruebas automáticas no dependen de Supabase ni de otros servicios.
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/prueba
+    username: prueba
+    password: prueba
+
+upsglam:
+  seguridad:
+    emisor: https://prueba.supabase.test/auth/v1
+    jwks-url: https://prueba.supabase.test/auth/v1/.well-known/jwks.json
