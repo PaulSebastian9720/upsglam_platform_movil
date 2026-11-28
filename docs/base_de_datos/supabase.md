@@ -134,9 +134,10 @@ privado solo es visible para su propietario. El control se aplica en dos capas:
   `usuario`, sin importar su origen.
 - **Registro.** La aplicación envía `nombre` y `usuario` en los metadatos de `signUp`. El
   trigger `al_registrarse_crear_perfil` crea el perfil; si falta un dato, no cumple su
-  restricción o el usuario ya existe, la cuenta no se crea y Supabase devuelve un error
-  genérico. Por ello el backend ofrece previamente la consulta
-  `GET /usuarios/disponible?usuario=…` (ruta propuesta).
+  restricción o el usuario ya existe, la cuenta no se crea. Ante un usuario repetido, Supabase
+  responde 500 con el código `23505` y la restricción `perfiles_usuario_unico`; ante un dato
+  ausente, con el código `23502`. Para no depender del texto de un error interno, el backend
+  ofrece previamente la consulta `GET /usuarios/disponible?usuario=…` (ruta propuesta).
 - **Tiempo real.** Los me gusta y comentarios se notifican mediante SSE desde el backend.
   Supabase Realtime no se utiliza.
 
