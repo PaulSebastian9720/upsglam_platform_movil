@@ -77,3 +77,12 @@ upsglam:
     url: ${SUPABASE_URL}
     tiempo-conexion: 2s
     tiempo-respuesta: 15s
+
+  # Difusión en tiempo real por SSE (docs/backend/api.md §10).
+  eventos:
+    # Comentario SSE que mantiene abierta la conexión.
+    mantenimiento: 25s
+    # Eventos retenidos por conexión mientras el cliente no los consume; al superarla se descarta el más antiguo.
+    capacidad: 256
+    # Antigüedad máxima con la que un evento retenido todavía se entrega.
+    edad-maxima: 5s
