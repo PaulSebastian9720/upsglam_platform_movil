@@ -101,7 +101,7 @@ public class ProcesamientosService {
 	 * en los pasos que modifican el historial: cancelarlos a la mitad dejaría una fila sin cerrar o
 	 * una transacción abierta.
 	 */
-	static <T> Mono<T> protegido(Mono<T> operacion) {
+	public static <T> Mono<T> protegido(Mono<T> operacion) {
 		Mono<T> compartida = operacion.cache();
 		compartida.subscribe(valor -> {
 		}, error -> {
