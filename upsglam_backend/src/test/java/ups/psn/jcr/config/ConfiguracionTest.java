@@ -2,6 +2,8 @@ package ups.psn.jcr.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +25,9 @@ class ConfiguracionTest {
 	SeguridadPropiedades propiedades;
 
 	@Autowired
+	GpuPropiedades gpu;
+
+	@Autowired
 	WebTestClient cliente;
 
 	@Test
@@ -33,6 +38,13 @@ class ConfiguracionTest {
 	@Test
 	void laAudienciaEsAuthenticated() {
 		assertThat(propiedades.audiencia()).isEqualTo("authenticated");
+	}
+
+	@Test
+	void elServicioDeGpuUsaLocalhostPorDefectoYTiemposExplicitos() {
+		assertThat(gpu.url()).isEqualTo("http://localhost:8000");
+		assertThat(gpu.tiempoConexion()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(gpu.tiempoSalud()).isEqualTo(Duration.ofSeconds(3));
 	}
 
 	@Test

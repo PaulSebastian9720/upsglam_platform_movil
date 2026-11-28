@@ -30,25 +30,40 @@ class SaludControllerTest {
 
 	@Test
 	void respondeOkSinTokenCuandoLaBaseResponde() {
-		when(servicio.estado()).thenReturn(Mono.just(SaludRespuesta.de(true)));
+		when(servicio.estado()).thenReturn(Mono.just(SaludRespuesta.de(true, true)));
 
 		cliente.get().uri("/salud")
 				.exchange()
 				.expectStatus().isOk()
 				.expectBody()
 				.jsonPath("$.estado").isEqualTo("ok")
-				.jsonPath("$.baseDeDatos").isEqualTo("ok");
+				.jsonPath("$.baseDeDatos").isEqualTo("ok")
+				.jsonPath("$.gpu").isEqualTo("ok");
+	}
+
+	@Test
+	void respondeOkConGpuNoDisponibleCuandoSoloFallaLaGpu() {
+		when(servicio.estado()).thenReturn(Mono.just(SaludRespuesta.de(true, false)));
+
+		cliente.get().uri("/salud")
+				.exchange()
+				.expectStatus().isOk()
+				.expectBody()
+				.jsonPath("$.estado").isEqualTo("ok")
+				.jsonPath("$.baseDeDatos").isEqualTo("ok")
+				.jsonPath("$.gpu").isEqualTo("no_disponible");
 	}
 
 	@Test
 	void responde503CuandoLaBaseNoResponde() {
-		when(servicio.estado()).thenReturn(Mono.just(SaludRespuesta.de(false)));
+		when(servicio.estado()).thenReturn(Mono.just(SaludRespuesta.de(false, true)));
 
 		cliente.get().uri("/salud")
 				.exchange()
 				.expectStatus().isEqualTo(503)
 				.expectBody()
 				.jsonPath("$.estado").isEqualTo("no_disponible")
-				.jsonPath("$.baseDeDatos").isEqualTo("no_disponible");
+				.jsonPath("$.baseDeDatos").isEqualTo("no_disponible")
+				.jsonPath("$.gpu").isEqualTo("ok");
 	}
 }

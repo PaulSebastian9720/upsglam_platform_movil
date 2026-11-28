@@ -1,0 +1,55 @@
+# Backend de UPSGlam y servicio de filtros en GPU.
+#   docker compose -f infra/docker-compose.yml up -d --build
+#   docker compose -f infra/docker-compose.yml ps
+#   docker compose -f infra/docker-compose.yml down
+#
+# Requiere Docker con GPU NVIDIA (NVIDIA Container Toolkit), la imagen upsglam-gpu:0.1
+# construida de antemano (docker build -t upsglam-gpu:0.1 upsglam_gpu_service) y las credenciales
+# en infra/supabase/.env (plantilla: infra/supabase/.env.example).
+name: upsglam
+
+services:
+  gpu:
+    image: upsglam-gpu:0.1
+    pull_policy: never
+    restart: unless-stopped
+    # Solo para diagnóstico local: el servicio no se expone fuera del servidor.
+    ports:
+      - "127.0.0.1:8000:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/salud', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  backend:
+    build:
+      context: ../upsglam_backend
+    image: upsglam-backend:0.1
+    restart: unless-stopped
+    env_file:
+      - ./supabase/.env
+    environment:
+      GPU_URL: http://gpu:8000
+    # Publicado en todas las interfaces para que el teléfono lo alcance por la red local.
+    ports:
+      - "8080:8080"
+    # Espera a que el servicio de GPU haya iniciado, no a que esté sano: sin GPU el backend
+    # sigue atendiendo las funciones sociales y /api/salud informa gpu: no_disponible.
+    depends_on:
+      gpu:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/api/salud || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s

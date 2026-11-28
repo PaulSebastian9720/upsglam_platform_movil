@@ -1,0 +1,13 @@
+# Fuera del contexto de construcción: lo generado, los editores y los secretos.
+target/
+HELP.md
+.git
+.gitignore
+.gitattributes
+.idea/
+.vscode/
+*.iml
+.env
+.env.*
+Dockerfile
+.dockerignore

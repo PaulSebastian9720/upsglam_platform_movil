@@ -37,7 +37,7 @@ class SeguridadRutasTest {
 	@BeforeEach
 	void configurar() {
 		when(decodificador.decode(anyString())).thenReturn(Mono.error(new BadJwtException("firma inválida")));
-		when(saludService.estado()).thenReturn(Mono.just(SaludRespuesta.de(true)));
+		when(saludService.estado()).thenReturn(Mono.just(SaludRespuesta.de(true, true)));
 	}
 
 	@Test

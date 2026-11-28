@@ -26,3 +26,9 @@ upsglam:
     emisor: ${SUPABASE_JWT_ISSUER}
     jwks-url: ${SUPABASE_JWKS_URL}
     audiencia: authenticated
+
+  # Servicio de filtros en GPU (docs/backend/servicio-gpu.md). En Docker Compose, GPU_URL es http://gpu:8000.
+  gpu:
+    url: ${GPU_URL:http://localhost:8000}
+    tiempo-conexion: 2s
+    tiempo-salud: 3s
