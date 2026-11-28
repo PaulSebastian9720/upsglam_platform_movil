@@ -2,6 +2,7 @@ package ups.psn.jcr.integracion;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -19,7 +20,7 @@ public class ClienteGpu {
 	private final WebClient cliente;
 	private final GpuPropiedades propiedades;
 
-	public ClienteGpu(WebClient clienteWebGpu, GpuPropiedades propiedades) {
+	public ClienteGpu(@Qualifier("clienteWebGpu") WebClient clienteWebGpu, GpuPropiedades propiedades) {
 		this.cliente = clienteWebGpu;
 		this.propiedades = propiedades;
 	}

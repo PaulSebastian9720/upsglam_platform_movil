@@ -3,6 +3,16 @@ spring:
     name: upsglam_backend
   webflux:
     base-path: /api
+    multipart:
+      # Tamaño máximo de una parte: el de la imagen más grande que admite la API. Cada ruta aplica
+      # además su propio límite (2 MB en el avatar); el predeterminado de 1 MB rechazaría antes
+      # cualquier imagen mayor con un 413 genérico.
+      max-disk-usage-per-part: 25MB
+  jackson:
+    mapper:
+      # Un tipo equivocado (por ejemplo, un número donde se espera texto) es 400 cuerpo_invalido
+      # en lugar de convertirse en silencio.
+      allow-coercion-of-scalars: false
   r2dbc:
     url: ${DB_R2DBC_URL}
     username: ${DB_USUARIO}
@@ -32,3 +42,9 @@ upsglam:
     url: ${GPU_URL:http://localhost:8000}
     tiempo-conexion: 2s
     tiempo-salud: 3s
+
+  # Supabase Storage (docs/base_de_datos/supabase.md). La clave secreta se lee solo en integracion/.
+  storage:
+    url: ${SUPABASE_URL}
+    tiempo-conexion: 2s
+    tiempo-respuesta: 15s

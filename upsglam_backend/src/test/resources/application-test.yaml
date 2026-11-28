@@ -9,3 +9,8 @@ upsglam:
   seguridad:
     emisor: https://prueba.supabase.test/auth/v1
     jwks-url: https://prueba.supabase.test/auth/v1/.well-known/jwks.json
+  storage:
+    url: https://prueba.supabase.test
+
+# Clave ficticia de las pruebas: Storage nunca se consulta de verdad.
+SUPABASE_SECRET_KEY: clave-ficticia-de-pruebas

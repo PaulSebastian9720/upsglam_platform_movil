@@ -83,7 +83,7 @@ public class ManejadorErrores implements WebExceptionHandler {
 					mensaje(primera == null ? null : primera.getMessage()), campo);
 		}
 		if (error instanceof DataBufferLimitException) {
-			return new Problema(HttpStatus.PAYLOAD_TOO_LARGE, "archivo_muy_grande", "El archivo supera el tamaño permitido",
+			return new Problema(HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande", "El archivo supera el tamaño permitido",
 					null);
 		}
 		if (error instanceof ServerWebInputException) {
@@ -108,7 +108,7 @@ public class ManejadorErrores implements WebExceptionHandler {
 			case METHOD_NOT_ALLOWED -> new Problema(estado, "metodo_no_permitido", "El método no está permitido en esta ruta",
 					null);
 			case NOT_ACCEPTABLE -> new Problema(estado, "no_aceptable", "No se puede responder en el formato pedido", null);
-			case PAYLOAD_TOO_LARGE -> new Problema(estado, "archivo_muy_grande", "El archivo supera el tamaño permitido",
+			case CONTENT_TOO_LARGE -> new Problema(estado, "archivo_muy_grande", "El archivo supera el tamaño permitido",
 					null);
 			case UNSUPPORTED_MEDIA_TYPE -> new Problema(estado, "formato_no_admitido", "El formato no es admitido", null);
 			default -> new Problema(estado, "solicitud_invalida", "La petición no puede procesarse", null);

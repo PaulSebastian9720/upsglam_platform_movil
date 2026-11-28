@@ -74,6 +74,30 @@ public class PerfilesRepository {
 		return consulta.fetch().rowsUpdated();
 	}
 
+	/**
+	 * Guarda la URL del avatar nuevo y devuelve, en la misma sentencia, la que había antes. La fila
+	 * se bloquea mientras se lee, de modo que dos cambios simultáneos no comparten el mismo avatar
+	 * anterior.
+	 *
+	 * @return el avatar anterior (con {@code url} nula si no había), o vacío si el perfil no existe
+	 */
+	Mono<AvatarAnterior> cambiarAvatar(UUID id, String url) {
+		return baseDeDatos.sql("""
+				with anterior as (
+				  select avatar_url from public.perfiles where id = :id for update
+				)
+				update public.perfiles p
+				   set avatar_url = :url
+				  from anterior
+				 where p.id = :id
+				returning anterior.avatar_url as anterior
+				""")
+				.bind("id", id)
+				.bind("url", url)
+				.map(fila -> new AvatarAnterior(fila.get("anterior", String.class)))
+				.one();
+	}
+
 	private static FilaPerfil aFila(Readable fila) {
 		return new FilaPerfil(
 				fila.get("id", UUID.class),

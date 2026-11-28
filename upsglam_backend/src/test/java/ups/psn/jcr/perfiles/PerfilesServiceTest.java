@@ -6,22 +6,31 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.matches;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import ups.psn.jcr.comun.ErrorApi;
+import ups.psn.jcr.integracion.ClienteStorage;
 import ups.psn.jcr.perfiles.dto.ActualizarPerfilPeticion;
 
 class PerfilesServiceTest {
@@ -30,12 +39,14 @@ class PerfilesServiceTest {
 	private static final UUID OTRO = UUID.fromString("22222222-2222-4222-8222-222222222222");
 
 	private PerfilesRepository repositorio;
+	private ClienteStorage storage;
 	private PerfilesService servicio;
 
 	@BeforeEach
 	void preparar() {
 		repositorio = mock(PerfilesRepository.class);
-		servicio = new PerfilesService(repositorio);
+		storage = mock(ClienteStorage.class);
+		servicio = new PerfilesService(repositorio, storage);
 	}
 
 	private static FilaPerfil fila(UUID id, String correo) {
@@ -274,5 +285,180 @@ class PerfilesServiceTest {
 				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.NOT_FOUND, "no_encontrado", null))
 				.verify();
 		verify(repositorio, never()).buscar(any(), any(), anyBoolean());
+	}
+
+	// cambiarAvatar ----------------------------------------------------------------------------
+
+	private static final String BASE_PUBLICA = "https://prueba.supabase.test/storage/v1/object/public/avatares/";
+
+	private static byte[] jpeg(int tamano) {
+		byte[] bytes = new byte[tamano];
+		bytes[0] = (byte) 0xFF;
+		bytes[1] = (byte) 0xD8;
+		bytes[2] = (byte) 0xFF;
+		return bytes;
+	}
+
+	private void prepararAvatar(String anterior) {
+		when(storage.subir(any(), any(), any(), any())).thenReturn(Mono.empty());
+		when(storage.urlPublica(eq("avatares"), anyString())).thenAnswer(i -> BASE_PUBLICA + i.getArgument(1));
+		when(storage.rutaDeUrlPublica(eq("avatares"), anyString())).thenAnswer(i -> {
+			String url = i.getArgument(1);
+			return url.startsWith(BASE_PUBLICA) ? Optional.of(url.substring(BASE_PUBLICA.length())) : Optional.empty();
+		});
+		when(storage.eliminar(any(), any())).thenReturn(Mono.empty());
+		when(repositorio.cambiarAvatar(eq(YO), anyString())).thenReturn(Mono.just(new AvatarAnterior(anterior)));
+		when(repositorio.buscar(YO, YO, true)).thenReturn(Mono.just(fila(YO, "paul@ups.edu.ec")));
+	}
+
+	@Test
+	void unAvatarValidoSeSubeConNombreNuevoYSeGuardaSuUrlPublica() {
+		prepararAvatar(null);
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(100)))
+				.assertNext(p -> assertThat(p.id()).isEqualTo(YO.toString()))
+				.verifyComplete();
+
+		ArgumentCaptor<String> ruta = ArgumentCaptor.forClass(String.class);
+		verify(storage).subir(eq("avatares"), ruta.capture(), eq(MediaType.IMAGE_JPEG), any());
+		assertThat(ruta.getValue()).matches(YO + "/[0-9a-f-]{36}\\.jpg");
+		verify(repositorio).cambiarAvatar(YO, BASE_PUBLICA + ruta.getValue());
+		verify(storage, never()).eliminar(any(), any());
+	}
+
+	@Test
+	void cadaCambioUsaUnNombreDistinto() {
+		prepararAvatar(null);
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10)).then(servicio.cambiarAvatar(YO, jpeg(10)))).expectNextCount(1).verifyComplete();
+
+		ArgumentCaptor<String> rutas = ArgumentCaptor.forClass(String.class);
+		verify(storage, org.mockito.Mockito.times(2)).subir(any(), rutas.capture(), any(), any());
+		assertThat(rutas.getAllValues()).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void elExtensionYElTipoSeTomanDelContenidoYNoDelCliente() {
+		prepararAvatar(null);
+		byte[] png = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, png)).expectNextCount(1).verifyComplete();
+
+		verify(storage).subir(eq("avatares"), matches(YO + "/.+\\.png"), eq(MediaType.IMAGE_PNG), any());
+	}
+
+	@Test
+	void elAvatarAnteriorPropioSeEliminaDespuesDeGuardarElNuevo() {
+		String ruta = YO + "/anterior.png";
+		prepararAvatar(BASE_PUBLICA + ruta);
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10))).expectNextCount(1).verifyComplete();
+
+		InOrder orden = inOrder(storage, repositorio);
+		orden.verify(storage).subir(eq("avatares"), anyString(), any(), any());
+		orden.verify(repositorio).cambiarAvatar(eq(YO), anyString());
+		orden.verify(storage).eliminar("avatares", List.of(ruta));
+	}
+
+	@Test
+	void unAvatarAnteriorDeOtraCarpetaNoSeElimina() {
+		prepararAvatar(BASE_PUBLICA + OTRO + "/ajeno.jpg");
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10))).expectNextCount(1).verifyComplete();
+
+		verify(storage, never()).eliminar(any(), any());
+	}
+
+	@Test
+	void unAvatarAnteriorQueNoEsDeEsteProyectoNoSeElimina() {
+		prepararAvatar("https://otro.sitio.test/foto.jpg");
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10))).expectNextCount(1).verifyComplete();
+
+		verify(storage, never()).eliminar(any(), any());
+	}
+
+	@Test
+	void siNoSePuedeEliminarElAnteriorElCambioIgualSeCompleta() {
+		prepararAvatar(BASE_PUBLICA + YO + "/anterior.png");
+		when(storage.eliminar(any(), any())).thenReturn(Mono.error(
+				new ErrorApi(HttpStatus.BAD_GATEWAY, "storage_no_disponible", "Storage no está disponible")));
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10)))
+				.assertNext(p -> assertThat(p.id()).isEqualTo(YO.toString()))
+				.verifyComplete();
+	}
+
+	@Test
+	void unArchivoQueNoEsImagenResponde415SinTocarStorage() {
+		StepVerifier.create(servicio.cambiarAvatar(YO, "esto es texto".getBytes(StandardCharsets.UTF_8)))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "formato_no_admitido", null))
+				.verify();
+		verifyNoInteractions(storage, repositorio);
+	}
+
+	@Test
+	void unArchivoVacioResponde415() {
+		StepVerifier.create(servicio.cambiarAvatar(YO, new byte[0]))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "formato_no_admitido", null))
+				.verify();
+		verifyNoInteractions(storage, repositorio);
+	}
+
+	@Test
+	void masDeDosMegabytesResponde413SinTocarStorage() {
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(PerfilesService.AVATAR_MAXIMO_BYTES + 1)))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande", null))
+				.verify();
+		verifyNoInteractions(storage, repositorio);
+	}
+
+	@Test
+	void dosMegabytesExactosSeAceptan() {
+		prepararAvatar(null);
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(PerfilesService.AVATAR_MAXIMO_BYTES)))
+				.expectNextCount(1)
+				.verifyComplete();
+	}
+
+	@Test
+	void siStorageFallaAlSubirSePropagaElErrorSinTocarLaBase() {
+		when(storage.subir(any(), any(), any(), any())).thenReturn(Mono.error(
+				new ErrorApi(HttpStatus.BAD_GATEWAY, "storage_no_disponible", "Storage no está disponible")));
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10)))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.BAD_GATEWAY, "storage_no_disponible", null))
+				.verify();
+		verifyNoInteractions(repositorio);
+		verify(storage, never()).eliminar(any(), any());
+	}
+
+	@Test
+	void siElPerfilNoExisteResponde404YEliminaElArchivoSubido() {
+		prepararAvatar(null);
+		when(repositorio.cambiarAvatar(eq(YO), anyString())).thenReturn(Mono.empty());
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10)))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.NOT_FOUND, "no_encontrado", null))
+				.verify();
+
+		ArgumentCaptor<String> ruta = ArgumentCaptor.forClass(String.class);
+		verify(storage).subir(any(), ruta.capture(), any(), any());
+		verify(storage).eliminar("avatares", List.of(ruta.getValue()));
+	}
+
+	@Test
+	void siLaBaseFallaSePropagaElErrorYSeEliminaElArchivoSubido() {
+		prepararAvatar(null);
+		when(repositorio.cambiarAvatar(eq(YO), anyString())).thenReturn(Mono.error(new IllegalStateException("base caída")));
+
+		StepVerifier.create(servicio.cambiarAvatar(YO, jpeg(10)))
+				.expectError(IllegalStateException.class)
+				.verify();
+
+		ArgumentCaptor<String> ruta = ArgumentCaptor.forClass(String.class);
+		verify(storage).subir(any(), ruta.capture(), any(), any());
+		verify(storage).eliminar("avatares", List.of(ruta.getValue()));
 	}
 }

@@ -1,8 +1,10 @@
 package ups.psn.jcr.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.reactive.function.client.WebClient;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.json.JsonMapper;
+import ups.psn.jcr.perfiles.dto.ActualizarPerfilPeticion;
 
 /** Arranca la aplicación completa con valores ficticios, sin Supabase. */
 @SpringBootTest
@@ -45,6 +51,28 @@ class ConfiguracionTest {
 		assertThat(gpu.url()).isEqualTo("http://localhost:8000");
 		assertThat(gpu.tiempoConexion()).isEqualTo(Duration.ofSeconds(2));
 		assertThat(gpu.tiempoSalud()).isEqualTo(Duration.ofSeconds(3));
+	}
+
+	@Test
+	void storageUsaLaUrlDelProyectoYTiemposExplicitos(@Autowired StoragePropiedades storage) {
+		assertThat(storage.url()).isEqualTo("https://prueba.supabase.test");
+		assertThat(storage.tiempoConexion()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(storage.tiempoRespuesta()).isEqualTo(Duration.ofSeconds(15));
+	}
+
+	@Test
+	void cadaClienteHttpTieneSuPropioWebClientCalificado(@Autowired Map<String, WebClient> clientes) {
+		assertThat(clientes).containsOnlyKeys("clienteWebGpu", "clienteWebStorage");
+	}
+
+	@Test
+	void unNumeroDondeSeEsperaTextoNoSeConvierte(@Autowired JsonMapper jsonMapper) {
+		assertThatThrownBy(() -> jsonMapper.readValue("{\"nombre\":12345}", ActualizarPerfilPeticion.class))
+				.isInstanceOf(MismatchedInputException.class);
+		assertThatThrownBy(() -> jsonMapper.readValue("{\"nombre\":true}", ActualizarPerfilPeticion.class))
+				.isInstanceOf(MismatchedInputException.class);
+		assertThat(jsonMapper.readValue("{\"nombre\":\"Paul\"}", ActualizarPerfilPeticion.class).nombre())
+				.isEqualTo("Paul");
 	}
 
 	@Test
