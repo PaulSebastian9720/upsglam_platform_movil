@@ -45,6 +45,9 @@ upsglam:
     # Cubre la cola llena con la máscara de 21x21 en imágenes grandes.
     tiempo-procesar: 120s
     tiempo-descarga: 30s
+    # Menor que el keep-alive del servicio (5 s en uvicorn): una conexión inactiva se descarta antes
+    # de que el servicio la cierre y no se reutiliza una conexión ya cerrada.
+    tiempo-inactividad: 3s
     # Límite de memoria de una respuesta: el del bucket de resultados.
     tamano-maximo-resultado: 50MB
 

@@ -19,6 +19,8 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.PrematureCloseException;
+import reactor.util.retry.Retry;
 import ups.psn.jcr.comun.ErrorApi;
 import ups.psn.jcr.comun.FormatoImagen;
 import ups.psn.jcr.config.GpuPropiedades;
@@ -98,6 +100,10 @@ public class ClienteGpu {
 	 * Descarga la imagen procesada con {@code GET /api/resultados/{id}}. El resultado se conserva
 	 * en el servicio solo unos minutos, por lo que debe descargarse de inmediato.
 	 *
+	 * <p>Si la conexión se cierra antes de recibir la respuesta (el servicio cerró una conexión
+	 * inactiva que el cliente aún reutilizaba), la descarga se repite una vez en otra conexión; es
+	 * una lectura y repetirla no tiene efectos.
+	 *
 	 * @param id identificador devuelto por {@link #procesar}
 	 */
 	public Mono<byte[]> descargarResultado(String id) {
@@ -107,10 +113,22 @@ public class ClienteGpu {
 			}
 			return cliente.get().uri("/api/resultados/{id}", id)
 					.exchangeToMono(this::leerResultado)
+					.retryWhen(Retry.max(1).filter(ClienteGpu::conexionCerradaAntesDeResponder)
+							.onRetryExhaustedThrow((especificacion, senal) -> senal.failure()))
 					.timeout(propiedades.tiempoDescarga());
 		})
 				.onErrorMap(ClienteGpu::traducirFalla)
 				.doOnError(error -> registrarFalla("descargar", error));
+	}
+
+	/** Indica si la causa de la falla es una conexión que se cerró antes de recibir la respuesta. */
+	private static boolean conexionCerradaAntesDeResponder(Throwable error) {
+		for (Throwable causa = error; causa != null; causa = causa.getCause() == causa ? null : causa.getCause()) {
+			if (causa instanceof PrematureCloseException) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private Mono<RespuestaGpu> leerProcesamiento(ClientResponse respuesta) {

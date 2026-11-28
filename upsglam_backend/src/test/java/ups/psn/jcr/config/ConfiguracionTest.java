@@ -54,6 +54,7 @@ class ConfiguracionTest {
 		assertThat(gpu.tiempoSalud()).isEqualTo(Duration.ofSeconds(3));
 		assertThat(gpu.tiempoProcesar()).isEqualTo(Duration.ofSeconds(120));
 		assertThat(gpu.tiempoDescarga()).isEqualTo(Duration.ofSeconds(30));
+		assertThat(gpu.tiempoInactividad()).isEqualTo(Duration.ofSeconds(3));
 		assertThat(gpu.tamanoMaximoResultado()).isEqualTo(DataSize.ofMegabytes(50));
 	}
 

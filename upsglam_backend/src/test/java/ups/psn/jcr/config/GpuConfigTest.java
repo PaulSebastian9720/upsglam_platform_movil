@@ -32,7 +32,7 @@ class GpuConfigTest {
 
 	private ClienteGpu cliente(DataSize maximo) {
 		GpuPropiedades propiedades = new GpuPropiedades("http://127.0.0.1:" + servidor.getAddress().getPort(),
-				Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(10), maximo);
+				Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(3), maximo);
 		return new ClienteGpu(new GpuConfig().clienteWebGpu(propiedades), propiedades);
 	}
 

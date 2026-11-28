@@ -78,7 +78,7 @@ class ClienteGpuTest {
 
 	private ClienteGpu cliente(Duration tiempoSalud, Duration tiempoProcesar, Duration tiempoDescarga) {
 		GpuPropiedades propiedades = new GpuPropiedades("http://127.0.0.1:" + servidor.getAddress().getPort(),
-				Duration.ofSeconds(1), tiempoSalud, tiempoProcesar, tiempoDescarga, DataSize.ofMegabytes(50));
+				Duration.ofSeconds(1), tiempoSalud, tiempoProcesar, tiempoDescarga, Duration.ofSeconds(3), DataSize.ofMegabytes(50));
 		return new ClienteGpu(WebClient.builder().baseUrl(propiedades.url()).build(), propiedades);
 	}
 
