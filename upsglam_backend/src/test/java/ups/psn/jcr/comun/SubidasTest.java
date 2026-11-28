@@ -109,4 +109,60 @@ class SubidasTest {
 				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.BAD_REQUEST, "cuerpo_invalido"))
 				.verify();
 	}
+
+	private static Flux<PartEvent> campo(String nombre, String valor) {
+		return FormPartEvent.create(nombre, valor).flux().cast(PartEvent.class);
+	}
+
+	@Test
+	void elFormularioConservaLosCamposSeanAntesODespuesDelArchivo() {
+		Flux<PartEvent> partes = Flux.concat(campo("filtro", "media"), archivo("imagen", "abc"),
+				campo("nivel", "fuerte"));
+
+		StepVerifier.create(Subidas.leerFormulario(partes, "imagen", 100))
+				.assertNext(f -> {
+					assertThat(new String(f.archivo(), StandardCharsets.UTF_8)).isEqualTo("abc");
+					assertThat(f.campos()).containsOnly(
+							java.util.Map.entry("filtro", "media"), java.util.Map.entry("nivel", "fuerte"));
+				})
+				.verifyComplete();
+	}
+
+	@Test
+	void siUnCampoSeRepiteVaLePrimero() {
+		Flux<PartEvent> partes = Flux.concat(campo("filtro", "media"), campo("filtro", "sobel"), archivo("imagen", "x"));
+
+		StepVerifier.create(Subidas.leerFormulario(partes, "imagen", 100))
+				.assertNext(f -> assertThat(f.campos()).containsEntry("filtro", "media"))
+				.verifyComplete();
+	}
+
+	@Test
+	void unCampoMuyLargoSeRecortaSinRechazarElFormulario() {
+		Flux<PartEvent> partes = Flux.concat(campo("filtro", "x".repeat(5000)), archivo("imagen", "x"));
+
+		StepVerifier.create(Subidas.leerFormulario(partes, "imagen", 100))
+				.assertNext(f -> assertThat(f.campos().get("filtro")).hasSize(256))
+				.verifyComplete();
+	}
+
+	@Test
+	void losArchivosDeOtrasPartesNoSeConvierteEnCampos() {
+		Flux<PartEvent> partes = Flux.concat(archivo("otra", "no"), archivo("imagen", "si"));
+
+		StepVerifier.create(Subidas.leerFormulario(partes, "imagen", 100))
+				.assertNext(f -> assertThat(f.campos()).isEmpty())
+				.verifyComplete();
+	}
+
+	@Test
+	void elFormularioSigueExigiendoElArchivoYSuLimite() {
+		StepVerifier.create(Subidas.leerFormulario(campo("filtro", "media"), "imagen", 100))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.BAD_REQUEST, "cuerpo_invalido"))
+				.verify();
+		StepVerifier.create(Subidas.leerFormulario(Flux.concat(campo("filtro", "media"), archivo("imagen", "12345678901")),
+				"imagen", 10))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande"))
+				.verify();
+	}
 }

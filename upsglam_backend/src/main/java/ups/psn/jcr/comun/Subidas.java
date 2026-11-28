@@ -1,11 +1,14 @@
 package ups.psn.jcr.comun;
 
 import java.io.ByteArrayOutputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.codec.multipart.FilePartEvent;
+import org.springframework.http.codec.multipart.FormPartEvent;
 import org.springframework.http.codec.multipart.PartEvent;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -16,7 +19,19 @@ import reactor.core.publisher.Mono;
  */
 public final class Subidas {
 
+	/** Longitud máxima que se conserva de un campo de texto; un valor más largo no puede ser válido. */
+	private static final int CAMPO_MAXIMO = 256;
+
 	private Subidas() {
+	}
+
+	/**
+	 * Un archivo y los campos de texto que lo acompañan.
+	 *
+	 * @param archivo contenido del archivo
+	 * @param campos  campos de texto por nombre; si un nombre se repite, vale el primero
+	 */
+	public record Formulario(byte[] archivo, Map<String, String> campos) {
 	}
 
 	/**
@@ -32,6 +47,15 @@ public final class Subidas {
 	 *                  {@code archivo_muy_grande} si supera {@code maximoBytes}
 	 */
 	public static Mono<byte[]> leerArchivo(Flux<PartEvent> partes, String nombre, int maximoBytes) {
+		return leerFormulario(partes, nombre, maximoBytes).map(Formulario::archivo);
+	}
+
+	/**
+	 * Igual que {@link #leerArchivo}, pero conserva además los campos de texto del formulario, sea
+	 * cual sea su orden respecto del archivo. Un campo con más de {@value #CAMPO_MAXIMO} caracteres
+	 * se recorta, porque ningún valor admitido por la API es tan largo.
+	 */
+	public static Mono<Formulario> leerFormulario(Flux<PartEvent> partes, String nombre, int maximoBytes) {
 		return partes
 				.collect(() -> new Lector(nombre, maximoBytes), Lector::agregar)
 				.flatMap(Lector::resultado);
@@ -47,6 +71,7 @@ public final class Subidas {
 		private boolean terminada;
 		private boolean excedido;
 		private boolean esArchivo = true;
+		private final Map<String, String> campos = new LinkedHashMap<>();
 
 		Lector(String nombre, int maximo) {
 			this.nombre = nombre;
@@ -56,7 +81,15 @@ public final class Subidas {
 		void agregar(PartEvent evento) {
 			DataBuffer contenido = evento.content();
 			try {
-				if (terminada || !nombre.equals(evento.name())) {
+				if (!nombre.equals(evento.name())) {
+					if (evento instanceof FormPartEvent campo && campo.name() != null) {
+						String valor = campo.value();
+						campos.putIfAbsent(campo.name(),
+								valor.length() > CAMPO_MAXIMO ? valor.substring(0, CAMPO_MAXIMO) : valor);
+					}
+					return;
+				}
+				if (terminada) {
 					return;
 				}
 				encontrada = true;
@@ -81,7 +114,7 @@ public final class Subidas {
 			}
 		}
 
-		Mono<byte[]> resultado() {
+		Mono<Formulario> resultado() {
 			if (!encontrada || !esArchivo) {
 				return Mono.error(new ErrorApi(HttpStatus.BAD_REQUEST, "cuerpo_invalido",
 						"Falta el archivo en la parte «" + nombre + "»"));
@@ -90,7 +123,7 @@ public final class Subidas {
 				return Mono.error(new ErrorApi(HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande",
 						"El archivo supera el tamaño permitido"));
 			}
-			return Mono.just(bytes.toByteArray());
+			return Mono.just(new Formulario(bytes.toByteArray(), Map.copyOf(campos)));
 		}
 	}
 }

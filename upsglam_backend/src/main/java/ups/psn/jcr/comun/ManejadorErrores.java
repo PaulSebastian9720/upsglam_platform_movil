@@ -1,6 +1,7 @@
 package ups.psn.jcr.comun;
 
 import java.util.List;
+import java.util.Map;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -45,16 +46,20 @@ public class ManejadorErrores implements WebExceptionHandler {
 			return Mono.error(error);
 		}
 		Problema p = traducir(error);
-		if (p.estado().is5xxServerError()) {
+		if (p.estado().is5xxServerError() && error instanceof ErrorApi) {
+			// Falla prevista (GPU caída, Storage, tiempo agotado): se anota sin traza de pila.
+			registro.warn("Falla {} ({}) en {} {}", p.estado().value(), p.codigo(), intercambio.getRequest().getMethod(),
+					intercambio.getRequest().getPath().value());
+		} else if (p.estado().is5xxServerError()) {
 			registro.error("Falla {} en {} {}", p.estado().value(), intercambio.getRequest().getMethod(),
 					intercambio.getRequest().getPath().value(), error);
 		}
-		return escritor.escribir(intercambio, p.estado(), p.codigo(), p.detalle(), p.campo());
+		return escritor.escribir(intercambio, p.estado(), p.codigo(), p.detalle(), p.campo(), p.adicionales());
 	}
 
 	private Problema traducir(Throwable error) {
 		if (error instanceof ErrorApi e) {
-			return new Problema(e.estado(), e.codigo(), e.getMessage(), e.campo());
+			return new Problema(e.estado(), e.codigo(), e.getMessage(), e.campo(), e.adicionales());
 		}
 		if (error instanceof WebExchangeBindException e) {
 			FieldError primero = e.getFieldErrors().isEmpty() ? null : e.getFieldErrors().get(0);
@@ -119,6 +124,11 @@ public class ManejadorErrores implements WebExceptionHandler {
 		return detalle == null || detalle.isBlank() ? "Un dato no es válido" : detalle;
 	}
 
-	private record Problema(HttpStatus estado, String codigo, String detalle, String campo) {
+	private record Problema(HttpStatus estado, String codigo, String detalle, String campo,
+			Map<String, String> adicionales) {
+
+		Problema(HttpStatus estado, String codigo, String detalle, String campo) {
+			this(estado, codigo, detalle, campo, Map.of());
+		}
 	}
 }

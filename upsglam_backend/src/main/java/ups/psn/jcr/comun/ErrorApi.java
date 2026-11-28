@@ -1,5 +1,7 @@
 package ups.psn.jcr.comun;
 
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 
 /**
@@ -34,5 +36,13 @@ public class ErrorApi extends RuntimeException {
 	/** Nombre del dato de la petición al que corresponde el error, o {@code null}. */
 	public String campo() {
 		return campo;
+	}
+
+	/**
+	 * Campos adicionales del cuerpo de error, además de {@code codigo} y {@code campo}; por ejemplo,
+	 * el {@code procesamientoId} de una solicitud que ya se registró en el historial.
+	 */
+	public Map<String, String> adicionales() {
+		return Map.of();
 	}
 }

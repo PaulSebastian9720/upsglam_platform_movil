@@ -33,6 +33,12 @@ public class EscritorProblemas {
 
 	public Mono<Void> escribir(ServerWebExchange intercambio, HttpStatus estado, String codigo, String detalle,
 			String campo) {
+		return escribir(intercambio, estado, codigo, detalle, campo, Map.of());
+	}
+
+	/** Igual que la anterior, con campos adicionales después de {@code campo}. */
+	public Mono<Void> escribir(ServerWebExchange intercambio, HttpStatus estado, String codigo, String detalle,
+			String campo, Map<String, String> adicionales) {
 		ServerHttpResponse respuesta = intercambio.getResponse();
 		if (respuesta.isCommitted()) {
 			return Mono.empty();
@@ -47,6 +53,7 @@ public class EscritorProblemas {
 		if (campo != null) {
 			cuerpo.put("campo", campo);
 		}
+		cuerpo.putAll(adicionales);
 		byte[] bytes = jsonMapper.writeValueAsBytes(cuerpo);
 		respuesta.setStatusCode(estado);
 		respuesta.getHeaders().setContentType(PROBLEM_JSON);

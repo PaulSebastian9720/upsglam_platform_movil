@@ -36,6 +36,16 @@ class RutaPruebaController {
 		return Mono.error(new ErrorApi(HttpStatus.CONFLICT, "ya_publicado", "El procesamiento ya tiene una publicación"));
 	}
 
+	@GetMapping("/con-adicionales")
+	Mono<String> conAdicionales() {
+		return Mono.error(new ErrorApi(HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena", "Imagen pequeña") {
+			@Override
+			public Map<String, String> adicionales() {
+				return Map.of("procesamientoId", "abc");
+			}
+		});
+	}
+
 	@GetMapping("/explota")
 	Mono<String> explota() {
 		return Mono.error(new IllegalStateException("clave=secreta org.postgresql.Driver"));

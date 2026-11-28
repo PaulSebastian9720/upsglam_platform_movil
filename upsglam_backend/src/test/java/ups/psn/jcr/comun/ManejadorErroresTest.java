@@ -27,6 +27,16 @@ class ManejadorErroresTest {
 	}
 
 	@Test
+	void loscamposAdicionalesDelErrorSeIncluyenEnElCuerpo() {
+		conSesion().get().uri("/con-adicionales")
+				.exchange()
+				.expectStatus().isEqualTo(422)
+				.expectBody()
+				.jsonPath("$.codigo").isEqualTo("imagen_muy_pequena")
+				.jsonPath("$.procesamientoId").isEqualTo("abc");
+	}
+
+	@Test
 	void campoInvalidoResponde422ConElCampo() {
 		conSesion().post().uri("/validacion")
 				.contentType(MediaType.APPLICATION_JSON)
