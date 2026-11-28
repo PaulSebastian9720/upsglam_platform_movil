@@ -37,18 +37,23 @@ class FotosRepositorio {
     return lista;
   }
 
-  Future<Foto?> elegir() async {
+  /// Con [paraAvatar] la foto sale reducida para caber en el límite del avatar.
+  Future<Foto?> elegir({bool paraAvatar = false}) async {
     final ruta = await _galeria.elegir();
     if (ruta == null) return null;
-    final lista = await _esFoto(ruta) ? await _optimizar(ruta) : null;
+    final lista = await _esFoto(ruta)
+        ? await _optimizar(ruta, paraAvatar: paraAvatar)
+        : null;
     if (lista != null) return lista;
     await descartar(Foto(ruta: ruta));
     throw const ArchivoNoValido();
   }
 
   /// Cambia la copia temporal por la optimizada y borra la primera.
-  Future<Foto?> _optimizar(String ruta) async {
-    final lista = await _imagen.optimizar(ruta);
+  Future<Foto?> _optimizar(String ruta, {bool paraAvatar = false}) async {
+    final lista = paraAvatar
+        ? await _imagen.optimizarAvatar(ruta)
+        : await _imagen.optimizar(ruta);
     await descartar(Foto(ruta: ruta));
     return lista == null ? null : Foto(ruta: lista);
   }

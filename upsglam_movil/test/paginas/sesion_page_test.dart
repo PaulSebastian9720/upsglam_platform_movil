@@ -13,6 +13,7 @@ import 'package:upsglam_movil/rutas/rutas.dart';
 
 import '../fotos_falsas.dart';
 import '../sesion_falsa.dart';
+import '../repositorios_falsos.dart';
 
 void main() {
   late SesionFalsa sesion;
@@ -22,7 +23,14 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(UpsGlamApp(sesion: sesion, fotos: FotosFalsas()));
+    await tester.pumpWidget(
+      UpsGlamApp(
+        sesion: sesion,
+        perfiles: PerfilesFalsos(),
+        seguidos: SeguidosFalsos(),
+        fotos: FotosFalsas(),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
+import 'package:upsglam_movil/componentes/lista_paginada.dart';
+import 'package:upsglam_movil/modelos/perfil.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/paginas/seguidores/componentes/fila_seguidor.dart';
@@ -14,7 +16,7 @@ class SeguidoresPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (_) => SeguidoresController(context.read())..cargar(),
+    create: (_) => SeguidoresController(context.read(), context.read()),
     child: const _SeguidoresVista(),
   );
 }
@@ -36,7 +38,7 @@ class _SeguidoresVistaState extends State<_SeguidoresVista> {
     await context.push(Rutas.seguidor(id));
     _abriendo = false;
     // Pudo seguir o dejar de seguir desde su perfil.
-    if (mounted) await _control.cargar();
+    if (mounted) await _control.actualizar(id);
   }
 
   @override
@@ -63,74 +65,74 @@ class _SeguidoresVistaState extends State<_SeguidoresVista> {
     );
   }
 
-  Widget _contenido(SeguidoresController control) {
-    final personas = control.personas;
-    if (personas == null && control.fallo) {
-      return EstadoVacio(
-        mensaje: 'No se pudo cargar a tus seguidores',
-        accion: 'Reintentar',
-        alPulsar: control.cargar,
+  Widget _contenido(SeguidoresController control) => ListaPaginada<Perfil>(
+    cargarPagina: control.pagina,
+    id: (perfil) => perfil.id,
+    // Para que el menú flotante no tape lo último.
+    relleno: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+    cargando: (_) => const _ListaCargando(),
+    vacia: (_) => const EstadoVacio(mensaje: 'Aún no te sigue nadie'),
+    fallo: (_, reintentar) => EstadoVacio(
+      mensaje: 'No se pudo cargar a tus seguidores',
+      accion: 'Reintentar',
+      alPulsar: reintentar,
+    ),
+    construir: (_, elemento) {
+      final perfil = control.visible(elemento);
+      return FilaSeguidor(
+        key: ValueKey(perfil.id),
+        perfil: perfil,
+        alAbrir: () => _abrir(perfil.id),
+        alAlternar: () => control.alternar(perfil),
       );
-    }
-    if (personas == null) return const _ListaCargando();
-    if (personas.isEmpty) {
-      return const EstadoVacio(mensaje: 'Aún no te sigue nadie');
-    }
-    return ListView.builder(
-      // Para que el menú flotante no tape lo último.
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      itemCount: personas.length,
-      itemBuilder: (_, i) {
-        final perfil = personas[i];
-        return FilaSeguidor(
-          key: ValueKey(perfil.id),
-          perfil: perfil,
-          alAbrir: () => _abrir(perfil.id),
-          alAlternar: () => control.alternar(perfil.id),
-        );
-      },
-    );
-  }
+    },
+  );
 }
 
-/// Filas grises con la forma final mientras llega la lista.
+/// Filas grises con la forma final mientras llega la lista. Es una columna y
+/// no una lista porque ocupa el lugar de la primera página, dentro de la
+/// propia lista paginada.
 class _ListaCargando extends StatelessWidget {
   const _ListaCargando();
 
   @override
   Widget build(BuildContext context) {
     final campo = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return ListView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 6,
-      itemBuilder: (_, _) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppEspacio.base,
-          vertical: AppEspacio.s,
-        ),
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: AppMedida.avatarLista,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: campo, shape: BoxShape.circle),
-              ),
+    return Column(
+      children: [
+        for (var i = 0; i < 6; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppEspacio.base,
+              vertical: AppEspacio.s,
             ),
-            const SizedBox(width: AppEspacio.m),
-            Expanded(
-              child: SizedBox(
-                height: AppMedida.boton,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: campo,
-                    borderRadius: BorderRadius.circular(AppRadio.base),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: AppMedida.avatarLista,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: campo,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: AppEspacio.m),
+                Expanded(
+                  child: SizedBox(
+                    height: AppMedida.boton,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: campo,
+                        borderRadius: BorderRadius.circular(AppRadio.base),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 }

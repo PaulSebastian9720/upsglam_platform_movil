@@ -47,6 +47,9 @@ abstract final class Validadores {
   static const correoExistente = 'Ese correo ya tiene cuenta';
   static const credencialesIncorrectas = 'Correo o contraseña incorrectos';
 
+  /// Un dato que el servidor rechazó aunque pasó la comprobación local.
+  static const datoRechazado = 'No se pudo guardar este dato';
+
   static final _usuario = RegExp(r'^[a-zA-Z0-9._]{3,20}$');
   static const maximoDescripcion = 150;
   static const maximoTextoPublicacion = 500;

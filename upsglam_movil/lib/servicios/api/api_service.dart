@@ -49,31 +49,52 @@ class ApiService {
 
   Future<Object?> delete(String ruta) => _enviar('DELETE', ruta);
 
+  /// Sube un archivo como `multipart/form-data` en la parte [campo]. El tipo
+  /// real lo decide el backend por los bytes del archivo, no por su nombre.
+  /// Espera más que las demás peticiones porque el archivo puede pesar MB.
+  Future<Object?> subir(
+    String metodo,
+    String ruta, {
+    required String campo,
+    required String archivo,
+  }) => _ejecutar(
+    () async =>
+        http.MultipartRequest(metodo, _uri(ruta, null))
+          ..files.add(await http.MultipartFile.fromPath(campo, archivo)),
+    autenticada: true,
+    espera: espera * 3,
+  );
+
+  Uri _uri(String ruta, Map<String, String>? consulta) =>
+      Uri.parse('$_urlBase$ruta').replace(queryParameters: consulta);
+
   Future<Object?> _enviar(
     String metodo,
     String ruta, {
     Map<String, String>? consulta,
     Object? cuerpo,
     bool autenticada = true,
+  }) => _ejecutar(() async {
+    final peticion = http.Request(metodo, _uri(ruta, consulta));
+    if (cuerpo != null) {
+      peticion.headers['Content-Type'] = 'application/json; charset=utf-8';
+      peticion.body = jsonEncode(cuerpo);
+    }
+    return peticion;
+  }, autenticada: autenticada);
+
+  /// Una petición ya enviada no se puede repetir, por eso se recibe cómo
+  /// crearla: así el reintento tras renovar el token arma una nueva.
+  Future<Object?> _ejecutar(
+    Future<http.BaseRequest> Function() crear, {
+    required bool autenticada,
+    Duration? espera,
   }) async {
-    var respuesta = await _intentar(
-      metodo,
-      ruta,
-      consulta,
-      cuerpo,
-      autenticada,
-    );
+    final limite = espera ?? this.espera;
+    var respuesta = await _intentar(crear, autenticada, limite);
     if (respuesta.statusCode == 401 && autenticada) {
       final renovada = await _sesion.renovar();
-      if (renovada) {
-        respuesta = await _intentar(
-          metodo,
-          ruta,
-          consulta,
-          cuerpo,
-          autenticada,
-        );
-      }
+      if (renovada) respuesta = await _intentar(crear, autenticada, limite);
       if (!renovada || respuesta.statusCode == 401) {
         await _sesion.cerrarSesion();
         throw const FalloApi(estado: 401, codigo: 'no_autenticado');
@@ -88,27 +109,19 @@ class ApiService {
   }
 
   Future<http.Response> _intentar(
-    String metodo,
-    String ruta,
-    Map<String, String>? consulta,
-    Object? cuerpo,
+    Future<http.BaseRequest> Function() crear,
     bool autenticada,
+    Duration limite,
   ) async {
-    final peticion = http.Request(
-      metodo,
-      Uri.parse('$_urlBase$ruta').replace(queryParameters: consulta),
-    )..headers['Accept'] = 'application/json';
-    if (cuerpo != null) {
-      peticion.headers['Content-Type'] = 'application/json; charset=utf-8';
-      peticion.body = jsonEncode(cuerpo);
-    }
+    final peticion = await crear()
+      ..headers['Accept'] = 'application/json';
     if (autenticada) {
       final token = await _sesion.token();
       if (token != null) peticion.headers['Authorization'] = 'Bearer $token';
     }
     try {
-      final flujo = await _cliente.send(peticion).timeout(espera);
-      return await http.Response.fromStream(flujo).timeout(espera);
+      final flujo = await _cliente.send(peticion).timeout(limite);
+      return await http.Response.fromStream(flujo).timeout(limite);
     } on TimeoutException {
       throw const FalloApi(alerta: TipoAlerta.sinConexion);
     } on SocketException {

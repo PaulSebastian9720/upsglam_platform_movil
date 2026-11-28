@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
-import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/utilidades/validadores.dart';
 import 'package:upsglam_movil/paginas/editar_perfil/componentes/cambiar_foto.dart';
@@ -19,8 +19,7 @@ class EditarPerfilPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) =>
-        EditarPerfilController(context.read<PerfilRepositorio>()),
+    create: (context) => EditarPerfilController(context.read(), context.read()),
     child: const _EditarPerfilVista(),
   );
 }
@@ -92,6 +91,18 @@ class _FormularioState extends State<_Formulario> {
   final _focoNombre = FocusNode();
   final _focoDescripcion = FocusNode();
 
+  /// El último nombre y la última descripción que el servidor no aceptó.
+  String? _nombreRechazado;
+  String? _descripcionRechazada;
+
+  String? _validarNombre(String? valor) =>
+      Validadores.nombre(valor) ??
+      (valor == _nombreRechazado ? Validadores.datoRechazado : null);
+
+  String? _validarDescripcion(String? valor) =>
+      Validadores.descripcion(valor) ??
+      (valor == _descripcionRechazada ? Validadores.datoRechazado : null);
+
   @override
   void dispose() {
     _nombre.dispose();
@@ -114,17 +125,64 @@ class _FormularioState extends State<_Formulario> {
       primero.requestFocus();
       return;
     }
-    final guardado = await controlador.guardar(
+    final resultado = await controlador.guardar(
       nombre: _nombre.text,
       descripcion: _descripcion.text,
     );
     if (!mounted) return;
-    if (guardado) {
-      context.pop();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudieron guardar los cambios')),
-      );
+    switch (resultado) {
+      case ResultadoGuardado.guardado:
+        context.pop();
+      case ResultadoGuardado.nombreRechazado:
+        // El error aparece bajo el campo, sin mover nada.
+        _nombreRechazado = _nombre.text;
+        _formulario.currentState!.validate();
+        _focoNombre.requestFocus();
+      case ResultadoGuardado.descripcionRechazada:
+        _descripcionRechazada = _descripcion.text;
+        _formulario.currentState!.validate();
+        _focoDescripcion.requestFocus();
+      case ResultadoGuardado.sinConexion:
+        final otra = await AppAlerta.mostrar(context, TipoAlerta.sinConexion);
+        if (otra && mounted) await _guardar();
+      case ResultadoGuardado.fallo:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudieron guardar los cambios')),
+        );
+      case null:
+        break;
+    }
+  }
+
+  /// Elige la foto y la sube; las alertas piden otra foto o reintentar.
+  Future<void> _cambiarFoto({bool reintentar = false}) async {
+    final controlador = context.read<EditarPerfilController>();
+    final resultado = await controlador.cambiarFoto(reintentar: reintentar);
+    if (!mounted) return;
+    switch (resultado) {
+      case ResultadoFoto.archivoNoValido:
+        if (await AppAlerta.mostrar(context, TipoAlerta.archivoNoValido) &&
+            mounted) {
+          await _cambiarFoto();
+        }
+      case ResultadoFoto.fotoMuyGrande:
+        if (await AppAlerta.mostrar(context, TipoAlerta.fotoMuyGrande) &&
+            mounted) {
+          await _cambiarFoto();
+        }
+      case ResultadoFoto.sinConexion:
+        final otra = await AppAlerta.mostrar(context, TipoAlerta.sinConexion);
+        if (otra && mounted) {
+          await _cambiarFoto(reintentar: true);
+        } else {
+          await controlador.descartarPendiente();
+        }
+      case ResultadoFoto.fallo:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo cambiar la foto')),
+        );
+      case ResultadoFoto.cambiada || ResultadoFoto.cancelada || null:
+        break;
     }
   }
 
@@ -150,9 +208,10 @@ class _FormularioState extends State<_Formulario> {
                     CambiarFoto(
                       imagen: perfil.avatar,
                       usuario: perfil.usuario,
-                      alPulsar: controlador.guardando
+                      alPulsar:
+                          controlador.guardando || controlador.subiendoFoto
                           ? null
-                          : controlador.cambiarFoto,
+                          : _cambiarFoto,
                     ),
                     const SizedBox(height: AppEspacio.l),
                     CampoTexto(
@@ -160,7 +219,7 @@ class _FormularioState extends State<_Formulario> {
                       pista: 'Cómo te llamas',
                       controlador: _nombre,
                       foco: _focoNombre,
-                      validador: Validadores.nombre,
+                      validador: _validarNombre,
                       autocompletar: const [AutofillHints.name],
                     ),
                     const SizedBox(height: AppEspacio.s),
@@ -181,7 +240,7 @@ class _FormularioState extends State<_Formulario> {
                       pista: 'Cuéntale a la gente quién eres',
                       controlador: _descripcion,
                       foco: _focoDescripcion,
-                      validador: Validadores.descripcion,
+                      validador: _validarDescripcion,
                       lineas: 4,
                       accion: TextInputAction.newline,
                     ),

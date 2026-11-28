@@ -50,7 +50,7 @@ class InicioController extends ChangeNotifier {
     _cambiar(() => _fallo = false);
     try {
       final lista = await _publicaciones.inicio();
-      final sigo = await _seguidos.seguidos();
+      final sigo = await _seguidos.todosLosSeguidos();
       _cambiar(() {
         _lista = lista;
         _sigo = {for (final p in sigo) p.id};

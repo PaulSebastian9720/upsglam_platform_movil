@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'package:upsglam_movil/app.dart';
 import 'package:upsglam_movil/config/entorno.dart';
+import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
+import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
 import 'package:upsglam_movil/servicios/preferencias_service.dart';
@@ -26,9 +28,12 @@ Future<void> main() async {
   // La sesión guardada se recupera y renueva antes de elegir la primera
   // pantalla.
   final sesion = await SesionService.iniciar();
+  final api = ApiService(sesion);
   runApp(
     UpsGlamApp(
-      sesion: SesionRepositorio(sesion, ApiService(sesion)),
+      sesion: SesionRepositorio(sesion, api),
+      perfiles: PerfilRepositorio(api, sesion),
+      seguidos: SeguidosRepositorio(api, sesion),
       tema: tema,
     ),
   );

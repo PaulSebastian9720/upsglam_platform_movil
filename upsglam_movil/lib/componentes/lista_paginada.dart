@@ -1,0 +1,117 @@
+import 'package:flutter/material.dart';
+import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+
+import 'package:upsglam_movil/modelos/pagina.dart';
+import 'package:upsglam_movil/tema/app_theme.dart';
+
+/// Lista que pide sus páginas por cursor a medida que se llega al final. Es
+/// la única forma de usar `infinite_scroll_pagination`: las páginas no la
+/// importan.
+///
+/// - Nunca pide dos páginas a la vez: mientras una está en curso, las demás
+///   solicitudes se ignoran.
+/// - Descarta los elementos cuyo id ya se mostró.
+/// - Si una página falla, conserva lo cargado y ofrece reintentar esa página.
+class ListaPaginada<T> extends StatefulWidget {
+  const ListaPaginada({
+    super.key,
+    required this.cargarPagina,
+    required this.id,
+    required this.construir,
+    required this.cargando,
+    required this.vacia,
+    required this.fallo,
+    this.relleno,
+  });
+
+  /// Pide la página que sigue a [cursor]; el cursor es nulo en la primera.
+  final Future<Pagina<T>> Function(String? cursor) cargarPagina;
+
+  /// Identificador de un elemento, para descartar los repetidos.
+  final String Function(T elemento) id;
+
+  final Widget Function(BuildContext context, T elemento) construir;
+
+  /// Se muestra mientras llega la primera página.
+  final WidgetBuilder cargando;
+
+  /// Se muestra si la primera página no trae elementos.
+  final WidgetBuilder vacia;
+
+  /// Se muestra si falla la primera página; recibe cómo reintentar.
+  final Widget Function(BuildContext context, VoidCallback reintentar) fallo;
+
+  final EdgeInsetsGeometry? relleno;
+
+  @override
+  State<ListaPaginada<T>> createState() => _ListaPaginadaState<T>();
+}
+
+class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
+  /// La clave de la primera página es vacía porque una clave nula significa
+  /// "no hay más páginas" para la biblioteca.
+  static const _primera = '';
+
+  late final PagingController<String, T> _control = PagingController(
+    getNextPageKey: (estado) =>
+        estado.keys == null ? _primera : (_hayMas ? _cursor : null),
+    fetchPage: _pedir,
+  );
+
+  final _vistos = <String>{};
+  String? _cursor;
+  bool _hayMas = true;
+
+  @override
+  void dispose() {
+    _control.dispose();
+    super.dispose();
+  }
+
+  /// La biblioteca no llama a esta función mientras haya otra página en
+  /// curso, así que las páginas se piden de una en una. Si una página solo
+  /// trae elementos repetidos, se pide la siguiente en la misma operación.
+  Future<List<T>> _pedir(String clave) async {
+    var cursor = clave == _primera ? null : clave;
+    while (true) {
+      final pagina = await widget.cargarPagina(cursor);
+      _cursor = pagina.siguienteCursor;
+      // Un cursor igual al que se acaba de usar no avanzaría nunca.
+      _hayMas =
+          pagina.hayMas &&
+          pagina.siguienteCursor != null &&
+          pagina.siguienteCursor != cursor;
+      final nuevos = [
+        for (final e in pagina.elementos)
+          if (_vistos.add(widget.id(e))) e,
+      ];
+      if (nuevos.isNotEmpty || !_hayMas) return nuevos;
+      cursor = _cursor;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PagingListener<String, T>(
+    controller: _control,
+    builder: (context, estado, pedir) => PagedListView<String, T>(
+      state: estado,
+      fetchNextPage: pedir,
+      padding: widget.relleno,
+      builderDelegate: PagedChildBuilderDelegate<T>(
+        itemBuilder: (context, elemento, _) =>
+            widget.construir(context, elemento),
+        firstPageProgressIndicatorBuilder: widget.cargando,
+        firstPageErrorIndicatorBuilder: (context) =>
+            widget.fallo(context, pedir),
+        noItemsFoundIndicatorBuilder: widget.vacia,
+        newPageProgressIndicatorBuilder: (_) => const Padding(
+          padding: EdgeInsets.all(AppEspacio.base),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        newPageErrorIndicatorBuilder: (_) => Center(
+          child: TextButton(onPressed: pedir, child: const Text('Reintentar')),
+        ),
+      ),
+    ),
+  );
+}

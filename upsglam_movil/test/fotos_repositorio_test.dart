@@ -18,9 +18,19 @@ class _Galeria implements GaleriaService {
 
 /// Copia la foto tal cual, como si ya estuviera optimizada.
 class _Imagen implements ImagenService {
+  final llamadas = <String>[];
+
   @override
-  Future<String?> optimizar(String ruta) async =>
-      (await File(ruta).copy('$ruta.webp')).path;
+  Future<String?> optimizar(String ruta) async {
+    llamadas.add('normal');
+    return (await File(ruta).copy('$ruta.webp')).path;
+  }
+
+  @override
+  Future<String?> optimizarAvatar(String ruta) async {
+    llamadas.add('avatar');
+    return (await File(ruta).copy('$ruta.webp')).path;
+  }
 }
 
 void main() {
@@ -28,9 +38,12 @@ void main() {
   setUp(() => carpeta = Directory.systemTemp.createTempSync());
   tearDown(() => carpeta.deleteSync(recursive: true));
 
+  var imagen = _Imagen();
+
   FotosRepositorio con(List<int> bytes) {
     final archivo = File('${carpeta.path}/foto.jpg')..writeAsBytesSync(bytes);
-    return FotosRepositorio(CamaraService(), _Galeria(archivo.path), _Imagen());
+    imagen = _Imagen();
+    return FotosRepositorio(CamaraService(), _Galeria(archivo.path), imagen);
   }
 
   test(
@@ -49,6 +62,15 @@ void main() {
       }
     },
   );
+
+  test('la foto del avatar se optimiza con el tamaño del avatar', () async {
+    final repo = con([0xFF, 0xD8, 0xFF, 0xE0]);
+    expect(await repo.elegir(paraAvatar: true), isNotNull);
+    expect(imagen.llamadas, ['avatar']);
+    final otra = con([0xFF, 0xD8, 0xFF, 0xE0]);
+    expect(await otra.elegir(), isNotNull);
+    expect(imagen.llamadas, ['normal']);
+  });
 
   test('rechaza lo demás aunque se llame .jpg, y borra la copia', () async {
     for (final bytes in [

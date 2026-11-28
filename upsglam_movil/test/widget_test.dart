@@ -10,6 +10,7 @@ import 'package:upsglam_movil/paginas/editar/editar_page.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 
 import 'fotos_falsas.dart';
+import 'repositorios_falsos.dart';
 import 'sesion_falsa.dart';
 import 'package:upsglam_movil/componentes/barra_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
@@ -35,7 +36,14 @@ void main() {
     tester.view.physicalSize = tam;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(UpsGlamApp(sesion: sesion, fotos: fotos));
+    await tester.pumpWidget(
+      UpsGlamApp(
+        sesion: sesion,
+        perfiles: PerfilesFalsos(),
+        seguidos: SeguidosFalsos(),
+        fotos: fotos,
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

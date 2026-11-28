@@ -21,10 +21,22 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/tema/tema_controller.dart';
 
 class UpsGlamApp extends StatefulWidget {
-  const UpsGlamApp({super.key, required this.sesion, this.fotos, this.tema});
+  const UpsGlamApp({
+    super.key,
+    required this.sesion,
+    required this.perfiles,
+    required this.seguidos,
+    this.fotos,
+    this.tema,
+  });
 
   /// Ya iniciada en `main`, con la sesión guardada.
   final SesionRepositorio sesion;
+
+  /// Los perfiles y los seguimientos se arman en `main` junto con el cliente
+  /// de la API; las pruebas pasan otros.
+  final PerfilRepositorio perfiles;
+  final SeguidosRepositorio seguidos;
 
   /// Solo las pruebas pasan otro.
   final FotosRepositorio? fotos;
@@ -47,7 +59,8 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
     super.dispose();
   }
 
-  // Una sola fuente de datos de prueba para todos los repositorios.
+  // Una sola fuente de datos de prueba para los repositorios que aún no usan
+  // la API.
   final _datos = DatosPruebaService();
 
   @override
@@ -63,10 +76,10 @@ class _UpsGlamAppState extends State<UpsGlamApp> {
               ImagenService(),
             ),
       ),
-      Provider(create: (_) => PerfilRepositorio(_datos)),
+      Provider<PerfilRepositorio>.value(value: widget.perfiles),
       Provider(create: (_) => PublicacionesRepositorio(_datos)),
       Provider(create: (_) => ProcesamientoRepositorio(_datos)),
-      Provider(create: (_) => SeguidosRepositorio(_datos)),
+      Provider<SeguidosRepositorio>.value(value: widget.seguidos),
       Provider(create: (_) => ComentariosRepositorio(_datos)),
       ChangeNotifierProvider(
         create: (_) =>

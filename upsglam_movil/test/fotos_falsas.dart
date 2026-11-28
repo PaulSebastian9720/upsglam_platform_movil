@@ -10,6 +10,9 @@ class FotosFalsas implements FotosRepositorio {
   int tomadas = 0;
   int descartadas = 0;
   int ajustes = 0;
+
+  /// Si cada elección pidió la foto reducida para el avatar.
+  final paraAvatares = <bool>[];
   TipoFalloCamara? fallo;
   Foto? Function() alElegir = () => null;
 
@@ -45,7 +48,10 @@ class FotosFalsas implements FotosRepositorio {
   }
 
   @override
-  Future<Foto?> elegir() async => alElegir();
+  Future<Foto?> elegir({bool paraAvatar = false}) async {
+    paraAvatares.add(paraAvatar);
+    return alElegir();
+  }
 
   @override
   Future<void> descartar(Foto foto) async => descartadas++;

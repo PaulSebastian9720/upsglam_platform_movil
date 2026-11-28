@@ -1,33 +1,61 @@
+import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
+import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
 
-/// Única fuente de a quién sigo. Hoy lee datos de prueba.
+/// Única fuente de las relaciones de seguimiento. Los errores llegan como
+/// `FalloApi`.
 class SeguidosRepositorio {
-  SeguidosRepositorio(this._datos);
+  SeguidosRepositorio(this._api, this._sesion);
 
-  final DatosPruebaService _datos;
+  final ApiService _api;
+  final SesionService _sesion;
 
-  /// Las personas que sigo, por nombre de usuario.
-  Future<List<Perfil>> seguidos() async =>
-      _datos.perfiles.values.where((p) => p.loSigo).toList()
-        ..sort((a, b) => a.usuario.compareTo(b.usuario));
+  /// Límite que admite el backend por página.
+  static const maximoPorPagina = 50;
 
-  /// Las personas que me siguen, por nombre de usuario.
-  Future<List<Perfil>> seguidores() async =>
-      [for (final id in _datos.meSiguen) ?_datos.perfiles[id]]
-        ..sort((a, b) => a.usuario.compareTo(b.usuario));
+  /// Las personas que me siguen, de la relación más reciente a la más
+  /// antigua. El backend solo muestra los seguidores de la propia cuenta.
+  Future<Pagina<Perfil>> seguidores({String? cursor, int? limite}) async =>
+      _pagina(
+        '/usuarios/${Uri.encodeComponent(_sesion.usuarioId ?? '')}/seguidores',
+        cursor,
+        limite,
+      );
 
-  Future<Perfil> seguir(String id) => _cambiar(id, seguir: true);
+  /// Las personas que sigo, de la relación más reciente a la más antigua.
+  Future<Pagina<Perfil>> seguidos({String? cursor, int? limite}) =>
+      _pagina('/yo/seguidos', cursor, limite);
 
-  Future<Perfil> dejarDeSeguir(String id) => _cambiar(id, seguir: false);
-
-  Future<Perfil> _cambiar(String id, {required bool seguir}) async {
-    final actual = _datos.perfiles[id];
-    if (actual == null) throw StateError('No existe el perfil $id');
-    if (actual.loSigo == seguir) return actual;
-    return _datos.perfiles[id] = actual.copyWith(
-      loSigo: seguir,
-      seguidores: actual.seguidores + (seguir ? 1 : -1),
-    );
+  /// Todas las personas que sigo, pidiendo las páginas una tras otra.
+  Future<List<Perfil>> todosLosSeguidos() async {
+    final todos = <Perfil>[];
+    String? cursor;
+    do {
+      final pagina = await seguidos(cursor: cursor, limite: maximoPorPagina);
+      todos.addAll(pagina.elementos);
+      cursor = pagina.hayMas ? pagina.siguienteCursor : null;
+    } while (cursor != null);
+    return todos;
   }
+
+  Future<Perfil> seguir(String id) async => Perfil.deJson(
+    await _api.put('/usuarios/${Uri.encodeComponent(id)}/seguir'),
+  );
+
+  Future<Perfil> dejarDeSeguir(String id) async => Perfil.deJson(
+    await _api.delete('/usuarios/${Uri.encodeComponent(id)}/seguir'),
+  );
+
+  Future<Pagina<Perfil>> _pagina(
+    String ruta,
+    String? cursor,
+    int? limite,
+  ) async => Pagina.deJson(
+    await _api.get(
+      ruta,
+      consulta: {'limite': ?limite?.toString(), 'cursor': ?cursor},
+    ),
+    Perfil.deJson,
+  );
 }

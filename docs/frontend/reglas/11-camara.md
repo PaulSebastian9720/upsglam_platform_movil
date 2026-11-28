@@ -24,6 +24,8 @@ Inmediatamente después de tomar o elegir la foto, en Android y en iOS, `ImagenS
 - Se guarda en WEBP con calidad 85, que pesa entre un 25 y un 30 % menos que un JPG de calidad equivalente. Las fotos HEIC del iPhone también se convierten a WEBP; la aplicación nunca envía HEIC.
 - Esa es la foto que se muestra en Editar y Publicar y la que se envía. La copia original se borra.
 
+**Avatar.** La foto de perfil se elige de la galería con la misma cadena, pero `ImagenService.optimizarAvatar` la reduce más, porque el backend rechaza avatares de más de 2 MB y se muestra a 132 px como máximo: lado mayor de 1024 px y WEBP con calidad 85. Si el archivo pesa más de 1,9 MB, se vuelve a convertir con calidad 60 y, si aún pesa más, con lado de 512 px. Así una foto normal de la galería nunca supera el límite.
+
 Esta conversión reduce los datos enviados por la red, el espacio ocupado en el almacenamiento y el tiempo de procesamiento de los filtros, sin pérdida visible de calidad. En una pantalla de 1080 px de ancho, una foto de 2560 px se ve nítida sin zoom y hasta un zoom de 1,8×.
 
 La conversión usa la biblioteca `flutter_image_compress`, que genera WEBP en Android con el codificador del sistema y en iOS con SDWebImageWebPCoder, más lento pero funcional. Si la conversión falla, la galería muestra la alerta `archivoNoValido` y la cámara pasa al estado de fallo.

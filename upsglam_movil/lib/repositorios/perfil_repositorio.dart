@@ -1,42 +1,41 @@
+import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
-import 'package:upsglam_movil/servicios/datos_prueba_service.dart';
+import 'package:upsglam_movil/servicios/api/api_service.dart';
+import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
 
-/// Única fuente de los perfiles. Hoy lee datos de prueba.
+/// Única fuente de los perfiles. Los errores llegan como `FalloApi`.
 class PerfilRepositorio {
-  PerfilRepositorio(this._datos);
+  PerfilRepositorio(this._api, this._sesion);
 
-  final DatosPruebaService _datos;
+  final ApiService _api;
+  final SesionService _sesion;
 
-  String get miId => DatosPruebaService.yoId;
+  /// Identificador de mi cuenta; vacío si no hay sesión.
+  String get miId => _sesion.usuarioId ?? '';
 
-  Future<Perfil> miPerfil() => perfil(miId);
+  /// Incluye el correo, que solo viene en el perfil propio.
+  Future<Perfil> miPerfil() async => Perfil.deJson(await _api.get('/yo'));
 
-  /// El número de publicaciones sale de las que hay: las privadas solo
-  /// cuentan en el perfil propio.
-  Future<Perfil> perfil(String id) async {
-    final perfil = _datos.perfiles[id];
-    if (perfil == null) throw StateError('No existe el perfil $id');
-    final propio = id == miId;
-    final cuantas = _datos.publicaciones
-        .where((p) => p.autor.id == id && (propio || !p.privada))
-        .length;
-    return perfil.copyWith(
-      publicaciones: cuantas,
-      // En los datos de prueba solo se conocen mis seguidores.
-      seguidores: propio ? _datos.meSiguen.length : perfil.seguidores,
-    );
-  }
+  /// Las publicaciones y los me gusta cuentan solo las públicas, salvo en el
+  /// perfil propio.
+  Future<Perfil> perfil(String id) async => id == miId
+      ? miPerfil()
+      : Perfil.deJson(await _api.get('/usuarios/${Uri.encodeComponent(id)}'));
 
   /// Solo cambian el nombre y la descripción; usuario y correo son fijos.
   Future<Perfil> actualizar({
     required String nombre,
     required String descripcion,
-  }) async {
-    final nuevo = _datos.perfiles[miId]!.copyWith(
-      nombre: nombre,
-      descripcion: descripcion,
-    );
-    _datos.perfiles[miId] = nuevo;
-    return nuevo;
-  }
+  }) async => Perfil.deJson(
+    await _api.patch(
+      '/yo',
+      cuerpo: {'nombre': nombre, 'descripcion': descripcion},
+    ),
+  );
+
+  /// Sube la foto como avatar (hasta 2 MB) y devuelve el perfil con la nueva
+  /// dirección. El avatar anterior lo borra el servidor.
+  Future<Perfil> cambiarAvatar(Foto foto) async => Perfil.deJson(
+    await _api.subir('PUT', '/yo/avatar', campo: 'imagen', archivo: foto.ruta),
+  );
 }

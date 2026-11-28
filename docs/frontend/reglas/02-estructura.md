@@ -11,7 +11,7 @@ lib/
   config/                entorno.dart: direcciones y claves públicas del entorno
   tema/                  app_theme.dart (único lugar de colores y medidas) y tema_controller.dart (modo elegido)
   rutas/                 navegación
-  modelos/               un archivo por modelo: perfil, autor, publicacion, comentario, procesamiento, filtro, foto
+  modelos/               un archivo por modelo: perfil, autor, pagina, publicacion, comentario, procesamiento, filtro, foto
   servicios/             un archivo por servicio: camara, galeria, imagen, preferencias, datos_prueba; sesion/ (SesionService) y api/ (ApiService) en carpetas propias
   repositorios/          un archivo por dato: sesion, publicaciones, comentarios, perfil, procesamiento, seguidos, fotos
   componentes/           un archivo por pieza reutilizable en dos o más páginas

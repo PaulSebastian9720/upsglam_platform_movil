@@ -16,6 +16,12 @@ class SesionServiceFalso implements SesionService {
   @override
   bool get haySesion => tokenActual != null;
 
+  /// Identificador de la cuenta con sesión.
+  String usuario = 'usuario-1';
+
+  @override
+  String? get usuarioId => haySesion ? usuario : null;
+
   @override
   Stream<bool> get cambios => const Stream.empty();
 

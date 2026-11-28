@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** la carga dinámica está implementada sobre datos de prueba en memoria. La paginación, la conexión con el backend y el caché en el teléfono no están implementados.
+**Estado:** los perfiles, el avatar y los seguidores se leen del backend con paginación por cursor mediante `ListaPaginada`. Las publicaciones, los comentarios y el historial siguen sobre datos de prueba en memoria y su paginación no está implementada. El caché en el teléfono no está implementado.
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -23,7 +23,7 @@ Todas las listas usan la misma forma de respuesta:
 ```
 El cursor es opaco: la aplicación lo guarda y lo devuelve sin interpretarlo.
 
-**Pendiente de definición:** las rutas y los campos deben acordarse con el backend.
+Las rutas y los campos coinciden con el [contrato del backend](../../backend/api.md). El cursor viaja en el parámetro `cursor` y el tamaño de página, en `limite`; el backend admite de 1 a 50 elementos.
 
 | Lista | Ruta | Límite | Al final |
 |---|---|---|---|
@@ -32,13 +32,21 @@ El cursor es opaco: la aplicación lo guarda y lo devuelve sin interpretarlo.
 | Comentarios | `/publicaciones/{id}/comentarios` | 20 | Más antiguos arriba |
 | Historial | `/historial` | 15 | Solo el del usuario |
 | Seguidores | `/usuarios/{id}/seguidores` | 20 | Solo los del usuario |
+| Seguidos | `/yo/seguidos` | 20 | Solo los del usuario; sin pantalla propia, se recorre completa para saber a quién se sigue |
 
 **Reglas de las listas**
 - No se pide una página si ya hay otra en curso o si `hayMas` es falso.
 - Los elementos repetidos se descartan por id.
 - Si una página falla, se conserva lo cargado y se ofrece reintentar esa página.
 - Actualizar reemplaza la primera página y descarta los cursores.
-- Se usará la biblioteca `infinite_scroll_pagination` ([fuente](https://pub.dev/documentation/infinite_scroll_pagination/latest/)), que no impone una estrategia y admite cursores. Las páginas la usan a través del componente `ListaPaginada`, nunca directamente.
+- Se usa la biblioteca `infinite_scroll_pagination` ([fuente](https://pub.dev/documentation/infinite_scroll_pagination/latest/)), que no impone una estrategia y admite cursores. Las páginas la usan a través del componente `ListaPaginada`, nunca directamente.
+
+**`ListaPaginada`** (`componentes/lista_paginada.dart`)
+- Recibe una función que pide la página siguiente a un cursor (nulo en la primera) y devuelve una `Pagina` (`modelos/pagina.dart`: `elementos`, `siguienteCursor` y `hayMas`), el id de cada elemento y los widgets de cada estado: cargando, vacía, fallo y fila.
+- Pide la página que sigue a 3 elementos del final y no pide ninguna mientras otra esté en curso.
+- Descarta por id los elementos ya mostrados. Si una página solo trae elementos repetidos, pide la siguiente en la misma operación. Un cursor igual al que se acaba de usar se trata como el final de la lista.
+- Si falla la primera página, muestra el estado de fallo con la acción de reintentar; si falla una posterior, conserva lo cargado y muestra "Reintentar" al final.
+- Los cambios que una pantalla hace sobre un elemento, como seguir o dejar de seguir, los guarda su controlador y se aplican al construir cada fila; la lista no se vuelve a pedir.
 
 ## Esquemas
 Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 8601 UTC y los ids como texto.
@@ -64,7 +72,9 @@ Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 860
 { "perfil": { "id": "", "usuario": "", "nombre": "", "correo": "solo el propio", "descripcion": "", "avatarUrl": null,
   "publicaciones": 0, "meGusta": 0, "seguidores": 0, "loSigo": false } }
 ```
-En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluye en el perfil propio y tampoco se puede cambiar. `nombre` (completo) y `descripcion` son editables.
+En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluye en el perfil propio y tampoco se puede cambiar. `nombre` (completo) y `descripcion` son editables. `avatarUrl` es nulo mientras la persona no haya subido una foto. El modelo `Perfil` lo expone como `avatar`.
+
+**Avatar.** Se elige de la galería con la misma cadena que las fotos, con una optimización más reducida (regla [11](11-camara.md#optimización)) y se envía como `multipart/form-data` en la parte `imagen` a `PUT /yo/avatar` mediante `ApiService.subir`. El backend admite hasta 2 MB y la foto ya sale reducida para no superarlo; si aun así responde 413, se muestra la alerta `fotoMuyGrande`; si no es una imagen válida, 415 y `archivoNoValido`. Sin conexión se ofrece reintentar con la misma foto, sin volver a elegirla. Al terminar, la copia temporal se borra.
 
 `imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché. Las métricas de GPU no se envían a la aplicación.
 

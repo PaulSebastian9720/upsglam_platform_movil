@@ -1,12 +1,12 @@
 # Sesión y token
 
-**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Las pantallas que no son de acceso siguen leyendo datos de prueba en memoria hasta que se conecten sus repositorios con el backend.
+**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Leen del backend el perfil propio, Editar perfil (incluido el avatar), el perfil de otras personas y los seguidores. Inicio, las publicaciones, los comentarios, el historial y el procesamiento siguen leyendo datos de prueba en memoria hasta que se conecten sus repositorios con el backend.
 
 Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, solo `SesionService` lo lee y solo `ApiService` lo envía.
 
 | Necesidad | Responsable |
 |---|---|
-| Consultar si hay sesión o quién es el usuario | `SesionService` (`lib/servicios/sesion/`) |
+| Consultar si hay sesión o quién es el usuario | `SesionService` (`lib/servicios/sesion/`); `usuarioId` es el identificador que usa el backend y `PerfilRepositorio.miId` lo expone a los controladores |
 | Iniciar sesión, crear cuenta y cerrar sesión | `SesionService` |
 | Iniciar sesión, crear cuenta y cerrar sesión desde una página | Su controlador, mediante `SesionRepositorio` (`lib/repositorios/`) |
 | Llamar al backend | Un repositorio, que usa `ApiService` (`lib/servicios/api/`) |

@@ -37,6 +37,10 @@ class SesionService {
 
   bool get haySesion => _auth.currentSession != null;
 
+  /// Identificador de la persona con sesión, el mismo que usa el backend;
+  /// nulo sin sesión.
+  String? get usuarioId => _auth.currentUser?.id;
+
   /// Verdadero con sesión y falso sin ella, cada vez que cambia.
   Stream<bool> get cambios =>
       _auth.onAuthStateChange.map((e) => e.session != null).distinct();

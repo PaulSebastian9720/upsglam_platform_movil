@@ -31,6 +31,34 @@ class Perfil {
   final int seguidores;
   final bool loSigo;
 
+  /// Lee el esquema `perfil` de la API. El correo solo llega en el propio y
+  /// `avatarUrl` es nulo mientras no haya foto. Lanza [FormatException] si
+  /// falta un dato obligatorio.
+  factory Perfil.deJson(Object? datos) {
+    if (datos is! Map<String, dynamic>) {
+      throw const FormatException('El perfil no es un objeto');
+    }
+    final json = datos;
+    final id = json['id'];
+    final usuario = json['usuario'];
+    if (id is! String || usuario is! String) {
+      throw const FormatException('El perfil no trae id o usuario');
+    }
+    int numero(String campo) => json[campo] is int ? json[campo] as int : 0;
+    return Perfil(
+      id: id,
+      usuario: usuario,
+      nombre: json['nombre'] as String? ?? '',
+      correo: json['correo'] as String?,
+      descripcion: json['descripcion'] as String? ?? '',
+      avatar: json['avatarUrl'] as String?,
+      publicaciones: numero('publicaciones'),
+      meGusta: numero('meGusta'),
+      seguidores: numero('seguidores'),
+      loSigo: json['loSigo'] == true,
+    );
+  }
+
   Autor get autor => Autor(id: id, usuario: usuario, avatar: avatar);
 
   /// El usuario y el correo no se cambian.
