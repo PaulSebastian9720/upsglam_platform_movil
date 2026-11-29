@@ -40,6 +40,9 @@ public class ClienteGpu {
 	private static final Logger registro = LoggerFactory.getLogger(ClienteGpu.class);
 
 	/** El identificador de una solicitud es un UUID sin guiones; se comprueba antes de armar la ruta. */
+	/** Cabecera con la que el servicio identifica cada solicitud; coincide con el {@code id} del cuerpo. */
+	private static final String CABECERA_SOLICITUD = "X-Request-Id";
+
 	private static final Pattern IDENTIFICADOR = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
 	private final WebClient cliente;
@@ -133,7 +136,7 @@ public class ClienteGpu {
 
 	private Mono<RespuestaGpu> leerProcesamiento(ClientResponse respuesta) {
 		if (respuesta.statusCode().isError()) {
-			return fallo(respuesta);
+			return fallo(respuesta, true);
 		}
 		return respuesta.bodyToMono(RespuestaGpu.class)
 				.flatMap(cuerpo -> cuerpo.id() == null || cuerpo.metricas() == null || !"ok".equals(cuerpo.estado())
@@ -143,21 +146,42 @@ public class ClienteGpu {
 
 	private Mono<byte[]> leerResultado(ClientResponse respuesta) {
 		if (respuesta.statusCode().isError()) {
-			return fallo(respuesta);
+			return fallo(respuesta, false);
 		}
 		return respuesta.bodyToMono(byte[].class)
 				.switchIfEmpty(Mono.error(erroneo("El servicio devolvió un resultado vacío")));
 	}
 
-	/** Lee el cuerpo de error del servicio y lo traduce; un cuerpo ilegible se trata como ausente. */
-	private static <T> Mono<T> fallo(ClientResponse respuesta) {
+	/**
+	 * Lee el cuerpo de error del servicio y lo traduce; un cuerpo ilegible se trata como ausente.
+	 *
+	 * @param conservarId {@code true} en el procesamiento, cuya solicitud es la que se registra; en la
+	 *                    descarga el servicio asigna otro identificador, que no identifica el procesamiento
+	 */
+	private static <T> Mono<T> fallo(ClientResponse respuesta, boolean conservarId) {
 		int estado = respuesta.statusCode().value();
+		String cabecera = respuesta.headers().asHttpHeaders().getFirst(CABECERA_SOLICITUD);
 		return respuesta.bodyToMono(ErrorServicio.class)
 				.map(Optional::of)
 				.onErrorResume(error -> Mono.just(Optional.empty()))
 				.defaultIfEmpty(Optional.empty())
 				.flatMap(cuerpo -> Mono.error(traducir(estado, cuerpo.map(ErrorServicio::error).orElse(null),
-						cuerpo.map(ErrorServicio::detalle).orElse(null))));
+						cuerpo.map(ErrorServicio::detalle).orElse(null),
+						!conservarId ? null : identificador(cabecera, cuerpo.map(ErrorServicio::id).orElse(null)))));
+	}
+
+	/**
+	 * Identificador de la solicitud: la cabecera {@code X-Request-Id} y, si falta, el {@code id} del
+	 * cuerpo. Un valor ausente o con caracteres que no sean de un identificador del servicio se
+	 * descarta, porque se guarda en la fila y se escribe en los registros.
+	 */
+	private static String identificador(String cabecera, String cuerpo) {
+		for (String candidato : new String[] { cabecera, cuerpo }) {
+			if (candidato != null && IDENTIFICADOR.matcher(candidato).matches()) {
+				return candidato;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -168,8 +192,9 @@ public class ClienteGpu {
 	 * @param estado          estado HTTP de la respuesta del servicio
 	 * @param codigoServicio  campo {@code error} del cuerpo, o {@code null} si no se pudo leer
 	 * @param detalleServicio campo {@code detalle} del cuerpo, o {@code null}
+	 * @param gpuSolicitudId  identificador que el servicio asignó a la solicitud, o {@code null}
 	 */
-	static ErrorGpu traducir(int estado, String codigoServicio, String detalleServicio) {
+	static ErrorGpu traducir(int estado, String codigoServicio, String detalleServicio, String gpuSolicitudId) {
 		HttpStatus http;
 		String codigo;
 		String detalle;
@@ -211,22 +236,24 @@ public class ClienteGpu {
 				detalle = "El servicio de filtros no pudo completar el procesamiento";
 			}
 			default -> {
-				return porEstado(estado, codigoServicio, detalleServicio);
+				return porEstado(estado, codigoServicio, detalleServicio, gpuSolicitudId);
 			}
 		}
-		return new ErrorGpu(http, codigo, detalle, codigoServicio, detalleServicio);
+		return new ErrorGpu(http, codigo, detalle, codigoServicio, detalleServicio, gpuSolicitudId);
 	}
 
-	private static ErrorGpu porEstado(int estado, String codigoServicio, String detalleServicio) {
+	private static ErrorGpu porEstado(int estado, String codigoServicio, String detalleServicio,
+			String gpuSolicitudId) {
 		return switch (estado) {
 			case 429 -> new ErrorGpu(HttpStatus.TOO_MANY_REQUESTS, "cola_llena",
 					"El servicio de filtros está saturado; puede reintentarse en unos segundos", codigoServicio,
-					detalleServicio);
+					detalleServicio, gpuSolicitudId);
 			case 503, 507 -> new ErrorGpu(HttpStatus.SERVICE_UNAVAILABLE, "gpu_no_disponible",
 					"El servicio de filtros no puede procesar la imagen en este momento", codigoServicio,
-					detalleServicio);
+					detalleServicio, gpuSolicitudId);
 			default -> new ErrorGpu(HttpStatus.BAD_GATEWAY, "error_procesamiento",
-					"El servicio de filtros no pudo completar el procesamiento", codigoServicio, detalleServicio);
+					"El servicio de filtros no pudo completar el procesamiento", codigoServicio, detalleServicio,
+					gpuSolicitudId);
 		};
 	}
 
@@ -263,6 +290,6 @@ public class ClienteGpu {
 
 	/** Cuerpo de error del servicio (servicio-gpu.md §6). */
 	@JsonIgnoreProperties(ignoreUnknown = true)
-	record ErrorServicio(String error, String detalle) {
+	record ErrorServicio(String id, String error, String detalle) {
 	}
 }

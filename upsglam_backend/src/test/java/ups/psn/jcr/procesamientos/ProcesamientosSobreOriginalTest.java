@@ -396,14 +396,14 @@ class ProcesamientosSobreOriginalTest {
 		reserva(new ReservaOriginal.Nueva(CLAVE_ORIGINAL, CREADO));
 		when(gpu.procesar(any(), any(), anyString(), any())).thenReturn(Mono.error(new ErrorGpu(
 				HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena", "La imagen es demasiado pequeña",
-				"imagen_muy_pequena", "El lado menor mide 32 px")));
+				"imagen_muy_pequena", "El lado menor mide 32 px", GPU_ID)));
 
 		StepVerifier.create(atender(null, sobre("media")))
 				.expectErrorSatisfies(e -> {
 					esApi(e, HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena");
 					assertThat(e).isInstanceOfSatisfying(ErrorProcesamiento.class,
 							ep -> verify(repositorio).marcarFallo(eq(UUID.fromString(ep.procesamientoId())), eq(YO),
-									isNull(), eq("imagen_muy_pequena"), anyString()));
+									eq(GPU_ID), eq("imagen_muy_pequena"), anyString()));
 				})
 				.verify();
 		verify(storage, never()).eliminar(anyString(), any());

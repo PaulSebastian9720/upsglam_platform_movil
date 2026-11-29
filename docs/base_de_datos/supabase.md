@@ -92,13 +92,17 @@ Respuesta de `POST /api/procesar` ([servicio-gpu.md §7.1](../backend/servicio-g
 
 | Campo de la respuesta | Columna |
 |---|---|
-| `id` | `procesamientos.gpu_solicitud_id` |
+| `id` (también en una respuesta de error, igual a la cabecera `X-Request-Id`) | `procesamientos.gpu_solicitud_id` |
 | `parametros`, `ancho`, `alto` | `procesamientos.parametros`, `ancho`, `alto` |
 | `metricas.hilos_lanzados`, `ms_kernel`, `ms_cpu_gpu`, `ms_gpu_cpu` | `metricas_gpu`, columnas homónimas |
 | `tiempos_ms.total` | `metricas_gpu.ms_total_servicio` |
 | `tiempos_ms` completo | `metricas_gpu.tiempos_servicio` |
 | `metricas.kernels[i]` | `kernels_lanzados`: `orden = i + 1`, `bloque[0..1]`, `grid[0..1]`, `hilos`, `ms` |
 | Error: `error`, `detalle` | `procesamientos.error_codigo`, `error_detalle`, `estado = fallo` |
+
+`gpu_solicitud_id` queda en `null` solo si el servicio no llegó a responder (conexión rechazada o
+tiempo agotado) o si la solicitud falló antes de llamarlo; en cualquier otro fallo conserva el
+identificador de la respuesta del servicio, para cruzar la fila con sus registros.
 
 `ms_total_api` lo mide el backend desde la recepción de la imagen hasta la respuesta a la
 aplicación.

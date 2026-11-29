@@ -319,15 +319,15 @@ class ProcesamientosServiceTest {
 	// Falla del servicio de GPU ----------------------------------------------------------------
 
 	@Test
-	void unErrorDelServicioDejaElProcesamientoEnFalloConSuCodigoYElId() {
+	void unErrorDelServicioDejaElProcesamientoEnFalloConSuCodigoYElIdDeLaSolicitud() {
 		when(gpu.procesar(any(), any(), anyString(), any())).thenReturn(Mono.error(new ErrorGpu(
 				HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena", "La imagen es demasiado pequeña",
-				"imagen_muy_pequena", "El lado menor mide 32 px")));
+				"imagen_muy_pequena", "El lado menor mide 32 px", GPU_ID)));
 
 		StepVerifier.create(procesar(WEBP, Map.of("filtro", "media")))
 				.expectErrorSatisfies(e -> {
 					ErrorProcesamiento ep = esErrorProcesamiento(e, HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena");
-					verify(repositorio).marcarFallo(UUID.fromString(ep.procesamientoId()), YO, null,
+					verify(repositorio).marcarFallo(UUID.fromString(ep.procesamientoId()), YO, GPU_ID,
 							"imagen_muy_pequena", "El lado menor mide 32 px");
 				})
 				.verify();
@@ -356,12 +356,34 @@ class ProcesamientosServiceTest {
 	@Test
 	void unaColaLlenaSeRegistraYSeResponde429() {
 		when(gpu.procesar(any(), any(), anyString(), any())).thenReturn(Mono.error(new ErrorGpu(
-				HttpStatus.TOO_MANY_REQUESTS, "cola_llena", "saturado", "cola_llena", "Cola llena")));
+				HttpStatus.TOO_MANY_REQUESTS, "cola_llena", "saturado", "cola_llena", "Cola llena", GPU_ID)));
 
 		StepVerifier.create(procesar(WEBP, Map.of("filtro", "media")))
 				.expectErrorSatisfies(e -> esErrorProcesamiento(e, HttpStatus.TOO_MANY_REQUESTS, "cola_llena"))
 				.verify();
-		verify(repositorio).marcarFallo(any(), eq(YO), isNull(), eq("cola_llena"), eq("Cola llena"));
+		verify(repositorio).marcarFallo(any(), eq(YO), eq(GPU_ID), eq("cola_llena"), eq("Cola llena"));
+	}
+
+	@Test
+	void unErrorDelServicioSinIdDejaElIdDeLaFilaNulo() {
+		when(gpu.procesar(any(), any(), anyString(), any())).thenReturn(Mono.error(new ErrorGpu(
+				HttpStatus.BAD_GATEWAY, "error_procesamiento", "falló", "error_interno", "Error interno", null)));
+
+		StepVerifier.create(procesar(WEBP, Map.of("filtro", "media")))
+				.expectErrorSatisfies(e -> esErrorProcesamiento(e, HttpStatus.BAD_GATEWAY, "error_procesamiento"))
+				.verify();
+		verify(repositorio).marcarFallo(any(), eq(YO), isNull(), eq("error_interno"), eq("Error interno"));
+	}
+
+	@Test
+	void unTiempoAgotadoSinRespuestaDelServicioDejaElIdDeLaFilaNulo() {
+		when(gpu.procesar(any(), any(), anyString(), any())).thenReturn(Mono.error(new ErrorGpu(
+				HttpStatus.GATEWAY_TIMEOUT, "tiempo_agotado", "no respondió a tiempo", null, null)));
+
+		StepVerifier.create(procesar(WEBP, Map.of("filtro", "media")))
+				.expectErrorSatisfies(e -> esErrorProcesamiento(e, HttpStatus.GATEWAY_TIMEOUT, "tiempo_agotado"))
+				.verify();
+		verify(repositorio).marcarFallo(any(), eq(YO), isNull(), eq("tiempo_agotado"), anyString());
 	}
 
 	@Test
@@ -387,6 +409,8 @@ class ProcesamientosServiceTest {
 				.verify();
 		ningunaFilaDeExito();
 		verify(gpu, never()).descargarResultado(anyString());
+		// El servicio sí respondió: la fila conserva su identificador.
+		verify(repositorio).marcarFallo(any(), eq(YO), eq(GPU_ID), eq("error_procesamiento"), anyString());
 	}
 
 	@Test

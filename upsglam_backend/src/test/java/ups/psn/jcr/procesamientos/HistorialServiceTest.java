@@ -293,6 +293,23 @@ class HistorialServiceTest {
 	}
 
 	@Test
+	void unFalloDelServicioDeGpuExponeElIdDeLaSolicitudSinMetricas() {
+		when(repositorio.buscarMetricas(A, YO)).thenReturn(Mono.just(new FilaMetricas(A,
+				"b357f0f9a1c24d3e8f5a6b7c8d9e0f12", "media", "fallo", null, null, null, null, null, null, null,
+				null, null)));
+		when(repositorio.kernels(A, YO)).thenReturn(Flux.empty());
+
+		StepVerifier.create(servicio.metricas(YO, A.toString()))
+				.assertNext(m -> {
+					assertThat(m.estado()).isEqualTo("fallo");
+					assertThat(m.gpuSolicitudId()).isEqualTo("b357f0f9a1c24d3e8f5a6b7c8d9e0f12");
+					assertThat(m.hilosLanzados()).isNull();
+					assertThat(m.kernels()).isEmpty();
+				})
+				.verifyComplete();
+	}
+
+	@Test
 	void unFalloPrevioALaGpuTieneLasMetricasNulasYLosKernelsVacios() {
 		when(repositorio.buscarMetricas(A, YO)).thenReturn(Mono.just(new FilaMetricas(A, null, "media", "fallo", null,
 				null, null, null, null, null, null, null, null)));

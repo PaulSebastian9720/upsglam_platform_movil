@@ -213,8 +213,8 @@ public class ProcesamientosService {
 	private Mono<ProcesamientoRespuesta> aplicar(Intento intento, byte[] imagen, Instant creado) {
 		return gpu.procesar(imagen, intento.formato, intento.solicitud.filtro(), intento.solicitud.parametros())
 				.flatMap(respuesta -> {
-					comprobar(respuesta);
 					intento.gpuSolicitudId = respuesta.id();
+					comprobar(respuesta);
 					return gpu.descargarResultado(respuesta.id())
 							.flatMap(resultado -> guardarResultado(intento, resultado).thenReturn(respuesta));
 				})
@@ -289,6 +289,10 @@ public class ProcesamientosService {
 		ErrorApi api = aErrorApi(error);
 		if (!(error instanceof ErrorApi)) {
 			registro.error("Falla inesperada en el procesamiento {}", intento.id, error);
+		}
+		if (intento.gpuSolicitudId == null && api instanceof ErrorGpu gpuError) {
+			// El servicio respondió con un error: su identificador vincula la fila con su registro.
+			intento.gpuSolicitudId = gpuError.gpuSolicitudId();
 		}
 		String codigo = api instanceof ErrorGpu gpuError && gpuError.codigoServicio() != null
 				? gpuError.codigoServicio() : api.codigo();

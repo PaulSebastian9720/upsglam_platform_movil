@@ -114,6 +114,22 @@ class ClienteGpuTest {
 		responder(ruta, estado, "application/json", cuerpoJson.getBytes(StandardCharsets.UTF_8));
 	}
 
+	/** Responde con un error del servicio, con la cabecera {@code X-Request-Id} indicada (o sin ella si es nula). */
+	private void responderConCabecera(String ruta, int estado, String cabecera, String cuerpoJson) {
+		servidor.createContext(ruta, intercambio -> {
+			registrar(intercambio);
+			byte[] cuerpo = cuerpoJson.getBytes(StandardCharsets.UTF_8);
+			intercambio.getResponseHeaders().add("Content-Type", "application/json");
+			if (cabecera != null) {
+				intercambio.getResponseHeaders().add("X-Request-Id", cabecera);
+			}
+			intercambio.sendResponseHeaders(estado, cuerpo.length);
+			intercambio.getResponseBody().write(cuerpo);
+			intercambio.close();
+		});
+		servidor.start();
+	}
+
 	/** El servicio responde después del tiempo de espera del cliente. */
 	private void responderTarde(String ruta) {
 		servidor.createContext(ruta, intercambio -> {
@@ -278,9 +294,63 @@ class ClienteGpuTest {
 					ErrorGpu e = (ErrorGpu) error;
 					assertThat(e.codigoServicio()).isEqualTo(codigoServicio);
 					assertThat(e.detalleServicio()).isEqualTo("Texto del servicio sobre " + codigoServicio);
+					assertThat(e.gpuSolicitudId()).isEqualTo("6c67442aaa9b4838894b1eba38dc9d11");
 					// El texto del servicio se conserva aparte y no se propaga a la respuesta.
 					assertThat(e.getMessage()).doesNotContain("Texto del servicio");
 				})
+				.verify();
+	}
+
+	@ParameterizedTest(name = "{0} con la cabecera -> id de la cabecera")
+	@ValueSource(ints = { 413, 415, 422, 429, 500, 503, 507 })
+	void procesarConservaElIdDeLaCabeceraEnCadaErrorDelServicio(int estadoServicio) {
+		responderConCabecera("/api/procesar", estadoServicio, "b357f0f9a1c24d3e8f5a6b7c8d9e0f12",
+				errorServicio("codigo_nuevo"));
+
+		StepVerifier.create(cliente().procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
+				.expectErrorSatisfies(error -> assertThat(((ErrorGpu) error).gpuSolicitudId())
+						.isEqualTo("b357f0f9a1c24d3e8f5a6b7c8d9e0f12"))
+				.verify();
+	}
+
+	@Test
+	void procesarConservaElIdDelCuerpoSiFaltaLaCabecera() {
+		responder("/api/procesar", 422, errorServicio("imagen_muy_pequena"));
+
+		StepVerifier.create(cliente().procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
+				.expectErrorSatisfies(error -> assertThat(((ErrorGpu) error).gpuSolicitudId())
+						.isEqualTo("6c67442aaa9b4838894b1eba38dc9d11"))
+				.verify();
+	}
+
+	@Test
+	void procesarConservaElIdDeLaCabeceraAunqueElCuerpoSeaIlegible() {
+		responderConCabecera("/api/procesar", 500, "b357f0f9a1c24d3e8f5a6b7c8d9e0f12", "Internal Server Error");
+
+		StepVerifier.create(cliente().procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
+				.expectErrorSatisfies(error -> {
+					esError(error, HttpStatus.BAD_GATEWAY, "error_procesamiento");
+					assertThat(((ErrorGpu) error).gpuSolicitudId()).isEqualTo("b357f0f9a1c24d3e8f5a6b7c8d9e0f12");
+				})
+				.verify();
+	}
+
+	@Test
+	void procesarDescartaUnIdQueNoTieneFormatoDeIdentificador() {
+		responderConCabecera("/api/procesar", 422, "id con espacios/../x",
+				"{\"id\":\"<script>\",\"estado\":\"error\",\"error\":\"imagen_muy_pequena\",\"detalle\":\"d\"}");
+
+		StepVerifier.create(cliente().procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
+				.expectErrorSatisfies(error -> assertThat(((ErrorGpu) error).gpuSolicitudId()).isNull())
+				.verify();
+	}
+
+	@Test
+	void procesarSinIdEnLaRespuestaDeErrorLoDejaNulo() {
+		responder("/api/procesar", 503, "application/json", new byte[0]);
+
+		StepVerifier.create(cliente().procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
+				.expectErrorSatisfies(error -> assertThat(((ErrorGpu) error).gpuSolicitudId()).isNull())
 				.verify();
 	}
 
@@ -350,6 +420,7 @@ class ClienteGpuTest {
 				.expectErrorSatisfies(error -> {
 					esError(error, HttpStatus.SERVICE_UNAVAILABLE, "gpu_no_disponible");
 					assertThat(((ErrorGpu) error).codigoServicio()).isNull();
+					assertThat(((ErrorGpu) error).gpuSolicitudId()).isNull();
 				})
 				.verify();
 	}
@@ -360,11 +431,28 @@ class ClienteGpuTest {
 
 		StepVerifier.create(cliente(Duration.ofSeconds(2), Duration.ofMillis(300), Duration.ofSeconds(5))
 				.procesar(PNG, FormatoImagen.PNG, "ups", Map.of()))
-				.expectErrorSatisfies(error -> esError(error, HttpStatus.GATEWAY_TIMEOUT, "tiempo_agotado"))
+				.expectErrorSatisfies(error -> {
+					esError(error, HttpStatus.GATEWAY_TIMEOUT, "tiempo_agotado");
+					assertThat(((ErrorGpu) error).gpuSolicitudId()).isNull();
+				})
 				.verify();
 	}
 
 	// descargarResultado -----------------------------------------------------------------------
+
+	@Test
+	void descargarUnResultadoQueFallaNoConservaElIdDeLaDescarga() {
+		// La descarga es otra solicitud para el servicio: su id no identifica el procesamiento.
+		responderConCabecera("/api/resultados/0d6f1c3e9b6a4f0e8f7d2a1b3c4d5e6f", 404, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				errorServicio("resultado_no_encontrado"));
+
+		StepVerifier.create(cliente().descargarResultado("0d6f1c3e9b6a4f0e8f7d2a1b3c4d5e6f"))
+				.expectErrorSatisfies(error -> {
+					esError(error, HttpStatus.BAD_GATEWAY, "error_procesamiento");
+					assertThat(((ErrorGpu) error).gpuSolicitudId()).isNull();
+				})
+				.verify();
+	}
 
 	@Test
 	void descargarDevuelveLosBytesDelResultado() {
