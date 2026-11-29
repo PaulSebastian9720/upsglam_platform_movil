@@ -432,8 +432,22 @@ void main() {
         ),
         GoRoute(
           path: Rutas.publicar,
+          builder: (context, estado) => Scaffold(
+            body: Column(
+              children: [
+                Text('publicar ${(estado.extra! as Foto).procesamientoId}'),
+                TextButton(
+                  onPressed: context.pop,
+                  child: const Text('Cerrar publicar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/publicacion/:id',
           builder: (_, estado) => Scaffold(
-            body: Text('publicar ${(estado.extra! as Foto).procesamientoId}'),
+            body: Text('publicación ${estado.pathParameters['id']}'),
           ),
         ),
       ],
@@ -546,6 +560,54 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Foto guardada en tu galería'), findsOneWidget);
         expect(procesamientos.guardados, ['a']);
+      });
+
+      testWidgets('sin publicación ofrece Publicar y no el acceso a ella', (
+        tester,
+      ) async {
+        await detalle(tester, procesamientoLista('a'));
+        expect(find.text('Publicar'), findsOneWidget);
+        expect(find.text('Ver publicación'), findsNothing);
+        await tester.tap(find.text('Publicar'));
+        await tester.pumpAndSettle();
+        expect(find.text('publicar a'), findsOneWidget);
+      });
+
+      testWidgets('con publicación no ofrece Publicar y abre la publicación', (
+        tester,
+      ) async {
+        await detalle(tester, procesamientoLista('a', publicacionId: 'pub-1'));
+        expect(find.text('Publicar'), findsNothing);
+        expect(find.text('Guardar'), findsOneWidget);
+        await tester.tap(find.text('Ver publicación'));
+        await tester.pumpAndSettle();
+        expect(find.text('publicación pub-1'), findsOneWidget);
+      });
+
+      testWidgets(
+        'al volver de Publicar ya publicada deja de ofrecer Publicar',
+        (tester) async {
+          await detalle(tester, procesamientoLista('a'));
+          await tester.tap(find.text('Publicar'));
+          await tester.pumpAndSettle();
+          // La publicación se crea mientras Publicar está abierta.
+          procesamientos.historialLista[0] = procesamientoLista(
+            'a',
+            publicacionId: 'pub-1',
+          );
+          await tester.tap(find.text('Cerrar publicar'));
+          await tester.pumpAndSettle();
+          expect(find.text('Publicar'), findsNothing);
+          expect(find.text('Ver publicación'), findsOneWidget);
+        },
+      );
+
+      testWidgets('un filtro fallido no ofrece Publicar ni Ver publicación', (
+        tester,
+      ) async {
+        await detalle(tester, procesamientoFallo('f'));
+        expect(find.text('Publicar'), findsNothing);
+        expect(find.text('Ver publicación'), findsNothing);
       });
 
       testWidgets('sin acceso a la galería lo explica', (tester) async {

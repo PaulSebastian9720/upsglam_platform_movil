@@ -26,6 +26,7 @@ class Procesamiento {
     this.resultado,
     this.resultadoClave,
     this.error,
+    this.publicacionId,
   });
 
   final String id;
@@ -52,6 +53,12 @@ class Procesamiento {
 
   /// Código del motivo cuando el estado es fallo.
   final String? error;
+
+  /// Identificador de la publicación creada con este procesamiento. Es nulo
+  /// mientras la foto no se haya publicado, o si la publicación se eliminó.
+  final String? publicacionId;
+
+  bool get publicado => publicacionId != null;
 
   /// Lee el esquema `procesamiento` de la API. Lanza [FormatException] si
   /// falta un dato obligatorio o trae un filtro o un estado desconocidos.
@@ -88,6 +95,7 @@ class Procesamiento {
       resultado: texto('resultadoUrl'),
       resultadoClave: texto('resultadoClave'),
       error: texto('error'),
+      publicacionId: texto('publicacionId'),
     );
   }
 }

@@ -151,10 +151,12 @@ Procesamiento procesamientoLista(
   String id, {
   Filtro filtro = Filtro.ups,
   DateTime? creado,
+  String? publicacionId,
 }) => Procesamiento(
   id: id,
   filtro: filtro,
   estado: EstadoProcesamiento.lista,
+  publicacionId: publicacionId,
   creado: creado ?? DateTime(2026, 11, 28, 10),
   original: 'http://servidor/o/$id.webp?firma=1',
   originalClave: 'originales/yo-id/$id.webp',

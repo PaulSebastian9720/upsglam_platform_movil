@@ -152,6 +152,18 @@ class _CuerpoState extends State<_Cuerpo> {
     }
   }
 
+  /// Abre Publicar con el resultado. Al volver se lee de nuevo el
+  /// procesamiento: si se publicó, ya no se ofrece Publicar.
+  Future<void> _publicar() async {
+    final p = detalle.procesamiento;
+    if (p == null || p.resultado == null) return;
+    await context.push(
+      Rutas.publicar,
+      extra: Foto(ruta: p.resultado!, filtro: p.filtro, procesamientoId: p.id),
+    );
+    if (mounted) await detalle.cargar();
+  }
+
   void _avisar(String mensaje) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(mensaje)));
@@ -250,17 +262,13 @@ class _CuerpoState extends State<_Cuerpo> {
               ),
               const SizedBox(width: AppEspacio.m),
               Expanded(
-                child: BotonPrincipal(
-                  texto: 'Publicar',
-                  alPulsar: () => context.push(
-                    Rutas.publicar,
-                    extra: Foto(
-                      ruta: p.resultado!,
-                      filtro: p.filtro,
-                      procesamientoId: p.id,
-                    ),
-                  ),
-                ),
+                child: p.publicado
+                    ? BotonPrincipal(
+                        texto: 'Ver publicación',
+                        alPulsar: () =>
+                            context.push(Rutas.publicacion(p.publicacionId!)),
+                      )
+                    : BotonPrincipal(texto: 'Publicar', alPulsar: _publicar),
               ),
             ],
           ),

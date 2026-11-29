@@ -34,6 +34,17 @@ void main() {
       expect(p.error, isNull);
     });
 
+    test('lee publicacionId, que es nulo mientras no se publica', () {
+      final sin = Procesamiento.deJson({..._lista, 'publicacionId': null});
+      expect(sin.publicacionId, isNull);
+      expect(sin.publicado, isFalse);
+      final sinCampo = Procesamiento.deJson(_lista);
+      expect(sinCampo.publicado, isFalse);
+      final con = Procesamiento.deJson({..._lista, 'publicacionId': 'pub-1'});
+      expect(con.publicacionId, 'pub-1');
+      expect(con.publicado, isTrue);
+    });
+
     test('un filtro fallido trae el código de error y no el resultado', () {
       final p = Procesamiento.deJson({
         ..._lista,
