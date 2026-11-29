@@ -44,6 +44,40 @@ flutter run \
   --dart-define=SUPABASE_PUBLISHABLE_KEY=<clave publicable>
 ```
 
-También puede usarse `--dart-define-from-file` con un archivo JSON que no se versione. Si falta alguna variable, la aplicación se detiene al arrancar y nombra las que faltan. Las compilaciones de desarrollo y de perfil permiten `http`; la de producción exige `https`.
+También puede usarse `--dart-define-from-file` con un archivo JSON que no se versione. Si falta alguna variable, la aplicación se detiene al arrancar y nombra las que faltan. Las compilaciones de desarrollo y de perfil permiten `http`; la de publicación solo lo permite hacia el host de `API_URL`, como se describe a continuación.
+
+## APK de publicación para la red local
+Un backend que responde por `http` en la red local solo puede usarse desde la compilación de publicación (`flutter build apk --release`) si la aplicación admite ese tráfico sin cifrar. La regla es estricta: se permite `http` únicamente hacia el host de `API_URL`, el que se define al construir, y cualquier otro destino exige `https`.
+
+La aplicación impone la regla por sí misma, porque `dart:io`, que abre todas las conexiones de la aplicación (API, eventos en tiempo real e imágenes), no consulta la configuración de seguridad de red de Android:
+
+- **Código (`lib/config/`):** `PoliticaTrafico` decide si una dirección está permitida: `https` siempre; `http` solo si `API_URL` usa `http` y el host coincide exactamente (sin subdominios, sin distinguir mayúsculas y sin distinguir puertos). Con `API_URL` vacía, inválida o con `https`, ningún `http` queda permitido. `RestriccionHttp`, instalada en `main` antes de crear clientes, aplica esa política a todos los clientes HTTP y rechaza la conexión con un `SocketException` antes de abrir el socket. Solo está activa en la compilación de publicación; en desarrollo y en perfil no se restringe nada.
+- **Configuración de Android:** la compilación de publicación también genera `res/xml/network_security_config.xml` (`android/app/build.gradle.kts`, enlazada desde `android/app/src/release/AndroidManifest.xml`) con la misma regla: sin tráfico sin cifrar, salvo el host de `API_URL` cuando usa `http`. Esa configuración solo rige para los componentes nativos de la plataforma, no para las conexiones de `dart:io`, y no distingue puertos.
+
+Como la regla depende de `API_URL`, el APK solo sirve para el servidor con cuya dirección se construyó: si la dirección cambia, hay que construirlo de nuevo. Las direcciones de Supabase y de sus imágenes usan `https`.
+
+Construcción, con la dirección del servidor en la red local (por ejemplo `192.168.1.50`, la IP del equipo donde corre el backend):
+
+```
+flutter build apk --release \
+  --dart-define=API_URL=http://192.168.1.50:8080/api \
+  --dart-define=SUPABASE_URL=<url del proyecto> \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=<clave publicable>
+```
+
+El archivo resultante es `build/app/outputs/flutter-apk/app-release.apk`. Solo contiene la clave publicable; la clave secreta de Supabase no entra en la aplicación.
+
+Instalación en un teléfono o emulador con depuración USB activada:
+
+```
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+El teléfono debe estar en la misma red que el servidor, y el servidor debe aceptar conexiones por el puerto 8080 desde esa red (cortafuegos del equipo). Un emulador de Android alcanza el equipo anfitrión por `10.0.2.2` o por su IP de la red local; el APK solo admite la que se usó en `API_URL` al construirlo.
+
+### Firma
+El APK de publicación se firma con la clave de depuración, suficiente para instalarlo en los dispositivos de la demostración. Para firmarlo con un almacén propio se crea `android/key.properties`, que git ignora, con las claves `storeFile` (ruta relativa a `android/`), `storePassword`, `keyAlias` y `keyPassword`. Si el archivo existe, la compilación lo usa.
+
+**Pendiente de definición:** el uso de `https` en el servidor, que haría innecesario el permiso para `http`, queda como mejora futura.
 
 **Pendiente de definición:** el enunciado pide "Configuración de la URL de la API para facilitar la ejecución en distintos entornos". El equipo optó por definirla al compilar; falta confirmarlo con el docente.

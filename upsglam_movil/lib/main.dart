@@ -1,8 +1,13 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:upsglam_movil/app.dart';
 import 'package:upsglam_movil/config/entorno.dart';
+import 'package:upsglam_movil/config/politica_trafico.dart';
+import 'package:upsglam_movil/config/restriccion_http.dart';
 import 'package:upsglam_movil/repositorios/comentarios_repositorio.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
 import 'package:upsglam_movil/repositorios/preferencias_repositorio.dart';
@@ -25,6 +30,11 @@ Future<void> main() async {
     throw StateError(
       'Faltan variables al compilar con --dart-define: ${faltantes.join(', ')}',
     );
+  }
+  // En la compilación de publicación, `http` solo se permite hacia el host de
+  // API_URL. Se instala antes de crear cualquier cliente de red.
+  if (kReleaseMode) {
+    HttpOverrides.global = RestriccionHttp(PoliticaTrafico(Entorno.apiUrl));
   }
   // Todas las pantallas están diseñadas en vertical.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);

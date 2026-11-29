@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- La configuración la escribe la compilación (build.gradle.kts) a partir
+         de API_URL: solo ese host admite http; el resto exige https. -->
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
+</manifest>
