@@ -141,4 +141,27 @@ class ValidadorFiltrosTest {
 
 		assertThatThrownBy(() -> solicitud.parametros().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
 	}
+
+	@Test
+	void losParametrosAplicadosIncluyenElDefectoDeLosOmitidos() {
+		assertThat(validador.aplicados("media", Map.of())).containsExactly(Map.entry("nivel", "medio"));
+		assertThat(validador.aplicados("sobel", Map.of("direccion", "vertical")))
+				.containsExactly(Map.entry("direccion", "vertical"));
+		assertThat(validador.aplicados("ups", Map.of("nivel", "fuerte"))).isEmpty();
+	}
+
+	@Test
+	void losNumerosAplicadosSeEscribenEnFormaCanonica() {
+		assertThat(validador.aplicados("nitidez", Map.of("intensidad", 1.0))).containsEntry("intensidad", "1");
+		assertThat(validador.aplicados("nitidez", Map.of("intensidad", "1.50"))).containsEntry("intensidad", "1.5");
+		assertThat(validador.aplicados("laplaciano", Map.of("intensidad", 6))).containsEntry("intensidad", "6");
+		assertThat(validador.aplicados("laplaciano", Map.of())).containsEntry("intensidad", "6");
+		assertThat(validador.aplicados("relieve", Map.of("intensidad", new java.math.BigDecimal("0.0"))))
+				.containsEntry("intensidad", "0");
+	}
+
+	@Test
+	void losParametrosAplicadosDeUnFiltroDesconocidoSonVacios() {
+		assertThat(validador.aplicados("sepia", Map.of("nivel", "medio"))).isEmpty();
+	}
 }

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import io.r2dbc.spi.Readable;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -21,6 +22,9 @@ import ups.psn.jcr.comun.Cursor;
  */
 @Repository
 public class ProcesamientosRepository {
+
+	/** Minutos tras los cuales una solicitud en {@code aplicando} se da por abandonada. */
+	static final int VIGENCIA_EN_CURSO_MINUTOS = 5;
 
 	private static final String COLUMNAS = """
 			p.id, p.filtro, cast(p.parametros as text) as parametros, cast(p.estado as text) as estado,
@@ -53,6 +57,95 @@ public class ProcesamientosRepository {
 				.bind("original", originalClave)
 				.map(fila -> fila.get("creado", OffsetDateTime.class).toInstant())
 				.one();
+	}
+
+	/**
+	 * Registra un procesamiento nuevo sobre el original de otro procesamiento propio en {@code lista},
+	 * o devuelve el que ya existe. Todo ocurre en una transacción con el grupo de filas que comparten
+	 * ese original bloqueado, de modo que:
+	 *
+	 * <ul>
+	 * <li>dos solicitudes idénticas simultáneas no crean dos filas: la segunda ve la fila en
+	 * {@code aplicando} de la primera y responde {@link ReservaOriginal.EnCurso};</li>
+	 * <li>un procesamiento no puede quedar apuntando a un original que otra solicitud eliminó:
+	 * {@link #eliminar} toma el mismo bloqueo, así que o bien la fila nueva se registra antes y el
+	 * original se conserva, o bien el original ya se eliminó y el origen deja de existir.</li>
+	 * </ul>
+	 *
+	 * <p>Una fila en {@code aplicando} con más de {@value #VIGENCIA_EN_CURSO_MINUTOS} minutos se
+	 * considera abandonada y no cuenta como solicitud en curso.
+	 *
+	 * @param origen          procesamiento propio, en {@code lista}, cuyo original se reutiliza
+	 * @param parametros      parámetros pedidos, en JSON
+	 * @param mismosParametros indica si una fila del mismo filtro tiene los mismos parámetros aplicados
+	 * @return vacío si el origen no existe, es ajeno o no está en {@code lista}
+	 */
+	Mono<ReservaOriginal> reservarSobreOriginal(UUID id, UUID usuario, UUID origen, String filtro, String parametros,
+			Predicate<FilaProcesamiento> mismosParametros) {
+		return transaccion.transactional(claveDeOrigen(origen, usuario)
+				.flatMap(clave -> bloquearGrupo(clave)
+						.then(Mono.defer(() -> claveDeOrigen(origen, usuario)))
+						.filter(clave::equals)
+						.flatMap(confirmada -> equivalentes(usuario, clave, filtro)
+								.filter(mismosParametros)
+								.next()
+								.<ReservaOriginal>map(fila -> "lista".equals(fila.estado()) ? new ReservaOriginal.Repetida(fila)
+										: new ReservaOriginal.EnCurso(fila.id()))
+								.switchIfEmpty(Mono.defer(() -> crearSobreOriginal(id, usuario, filtro, parametros, clave))))));
+	}
+
+	/** Clave del original de un procesamiento propio en {@code lista}; vacío si no existe o es ajeno. */
+	private Mono<String> claveDeOrigen(UUID origen, UUID usuario) {
+		return baseDeDatos.sql("""
+				select original_clave from public.procesamientos
+				 where id = :id and usuario_id = :usuario and estado = 'lista'
+				""")
+				.bind("id", origen)
+				.bind("usuario", usuario)
+				.map(fila -> fila.get("original_clave", String.class))
+				.one();
+	}
+
+	/**
+	 * Toma, hasta el final de la transacción, el bloqueo del grupo de procesamientos que comparten un
+	 * original. Quien lo pide espera a que termine quien lo tiene, y sus consultas posteriores ven lo
+	 * que aquel confirmó.
+	 */
+	private Mono<Void> bloquearGrupo(String originalClave) {
+		return baseDeDatos.sql("""
+				select 1 as bloqueado from (select pg_advisory_xact_lock(hashtextextended(:clave, 0))) b
+				""")
+				.bind("clave", originalClave)
+				.map(fila -> 1)
+				.one()
+				.then();
+	}
+
+	/**
+	 * Filas propias del grupo y del filtro que terminaron bien o siguen en curso, las terminadas
+	 * primero.
+	 */
+	private Flux<FilaProcesamiento> equivalentes(UUID usuario, String originalClave, String filtro) {
+		return baseDeDatos.sql("select " + COLUMNAS + """
+
+				  from public.procesamientos p
+				 where p.usuario_id = :usuario and p.original_clave = :clave and p.filtro = :filtro
+				   and (p.estado = 'lista'
+				        or (p.estado = 'aplicando' and p.creado > now() - make_interval(mins => :minutos)))
+				 order by (p.estado = 'lista') desc, p.creado
+				""")
+				.bind("usuario", usuario)
+				.bind("clave", originalClave)
+				.bind("filtro", filtro)
+				.bind("minutos", VIGENCIA_EN_CURSO_MINUTOS)
+				.map(ProcesamientosRepository::aFila)
+				.all();
+	}
+
+	private Mono<ReservaOriginal> crearSobreOriginal(UUID id, UUID usuario, String filtro, String parametros,
+			String originalClave) {
+		return crear(id, usuario, filtro, parametros, originalClave)
+				.<ReservaOriginal>map(creado -> new ReservaOriginal.Nueva(originalClave, creado));
 	}
 
 	/**
@@ -253,26 +346,44 @@ public class ProcesamientosRepository {
 
 	/**
 	 * Elimina el procesamiento propio que ya terminó, con sus métricas y kernels en cascada, y
-	 * devuelve en la misma sentencia las claves de sus archivos y si estaba publicado. La
-	 * publicación conserva su imagen y pierde el enlace al procesamiento. Uno en {@code aplicando}
-	 * no se elimina: la condición va en el propio {@code delete}, de modo que decidir y borrar son
-	 * una sola operación, y la misma sentencia distingue ese caso de un procesamiento inexistente o
-	 * ajeno.
+	 * devuelve en la misma sentencia las claves de sus archivos, si estaba publicado y si otra fila
+	 * sigue usando su original. La publicación conserva su imagen y pierde el enlace al
+	 * procesamiento. Uno en {@code aplicando} no se elimina: la condición va en el propio
+	 * {@code delete}, de modo que decidir y borrar son una sola operación, y la misma sentencia
+	 * distingue ese caso de un procesamiento inexistente o ajeno.
+	 *
+	 * <p>Los procesamientos de una misma foto comparten el archivo original. La sentencia se ejecuta
+	 * con el bloqueo del grupo de {@link #reservarSobreOriginal}: así, "ninguna otra fila lo usa"
+	 * es una afirmación firme, porque una fila nueva sobre ese original o ya está confirmada y se
+	 * ve, o espera a que esta transacción termine y entonces no encuentra el origen.
 	 *
 	 * @return las claves del procesamiento eliminado; {@link ArchivosEliminados#ocupado()} si estaba
 	 *         en {@code aplicando}; vacío si no existe o es ajeno
 	 */
 	Mono<ArchivosEliminados> eliminar(UUID id, UUID usuario) {
+		return transaccion.transactional(baseDeDatos.sql("""
+				select original_clave from public.procesamientos where id = :id and usuario_id = :usuario
+				""")
+				.bind("id", id)
+				.bind("usuario", usuario)
+				.map(fila -> fila.get("original_clave", String.class))
+				.one()
+				.flatMap(clave -> bloquearGrupo(clave).then(Mono.defer(() -> eliminarFila(id, usuario)))));
+	}
+
+	private Mono<ArchivosEliminados> eliminarFila(UUID id, UUID usuario) {
 		return baseDeDatos.sql("""
 				with borrado as (
 				  delete from public.procesamientos p
 				   where p.id = :id and p.usuario_id = :usuario and p.estado <> 'aplicando'
 				  returning p.original_clave, p.resultado_clave,
-				            exists (select 1 from public.publicaciones pu where pu.procesamiento_id = p.id) as publicado
+				            exists (select 1 from public.publicaciones pu where pu.procesamiento_id = p.id) as publicado,
+				            exists (select 1 from public.procesamientos o
+				                     where o.original_clave = p.original_clave and o.id <> p.id) as compartido
 				)
-				select b.original_clave, b.resultado_clave, b.publicado, false as en_curso from borrado b
+				select b.original_clave, b.resultado_clave, b.publicado, b.compartido, false as en_curso from borrado b
 				union all
-				select null, null, false, true
+				select null, null, false, false, true
 				  from public.procesamientos p
 				 where p.id = :id and p.usuario_id = :usuario and p.estado = 'aplicando'
 				   and not exists (select 1 from borrado)
@@ -281,7 +392,8 @@ public class ProcesamientosRepository {
 				.bind("usuario", usuario)
 				.map(fila -> new ArchivosEliminados(fila.get("original_clave", String.class),
 						fila.get("resultado_clave", String.class), Boolean.TRUE.equals(fila.get("publicado", Boolean.class)),
-						Boolean.TRUE.equals(fila.get("en_curso", Boolean.class))))
+						Boolean.TRUE.equals(fila.get("en_curso", Boolean.class)),
+						Boolean.TRUE.equals(fila.get("compartido", Boolean.class))))
 				.one();
 	}
 

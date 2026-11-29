@@ -101,8 +101,10 @@ public class HistorialService {
 	}
 
 	/**
-	 * Elimina un procesamiento del usuario y sus archivos: el original y, si no está publicado, el
-	 * resultado. Si está publicado, el resultado se conserva porque es la imagen de la publicación.
+	 * Elimina un procesamiento del usuario y sus archivos: el original, salvo que otra fila lo siga
+	 * usando, y, si no está publicado, el resultado. Si está publicado, el resultado se conserva
+	 * porque es la imagen de la publicación. Los procesamientos de una misma foto comparten el
+	 * original, de modo que se elimina con el último que lo usa.
 	 *
 	 * <p>Un procesamiento en {@code aplicando} no se elimina: sigue en curso y su solicitud aún
 	 * escribe en Storage y en la base, por lo que responde 409 {@code procesamiento_en_curso} sin
@@ -128,7 +130,9 @@ public class HistorialService {
 
 	private Mono<Void> eliminarArchivos(ArchivosEliminados archivos) {
 		List<String> claves = new ArrayList<>();
-		claves.add(archivos.originalClave());
+		if (!archivos.originalCompartido()) {
+			claves.add(archivos.originalClave());
+		}
 		if (archivos.resultadoClave() != null && !archivos.publicado()) {
 			claves.add(archivos.resultadoClave());
 		}
@@ -158,7 +162,7 @@ public class HistorialService {
 	 * no lo está, el original puede no haberse subido, y entonces su URL es {@code null} en lugar de
 	 * hacer fallar la lista completa.
 	 */
-	private Mono<ProcesamientoRespuesta> aRespuesta(FilaProcesamiento fila) {
+	Mono<ProcesamientoRespuesta> aRespuesta(FilaProcesamiento fila) {
 		boolean lista = ProcesamientosService.ESTADO_LISTA.equals(fila.estado());
 		Mono<Optional<String>> original = firmar(ProcesamientosService.BUCKET_ORIGINALES, fila.originalClave(), !lista);
 		Mono<Optional<String>> resultado = lista

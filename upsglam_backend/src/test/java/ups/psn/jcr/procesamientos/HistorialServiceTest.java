@@ -365,6 +365,38 @@ class HistorialServiceTest {
 	}
 
 	@Test
+	void siOtraFilaUsaElOriginalSoloEliminaElResultado() {
+		when(repositorio.eliminar(A, YO)).thenReturn(Mono.just(new ArchivosEliminados(
+				"originales/" + YO + "/" + B + ".webp", "resultados/" + YO + "/" + A + ".jpg", false, false, true)));
+
+		StepVerifier.create(servicio.eliminar(YO, A.toString())).verifyComplete();
+
+		verify(storage, never()).eliminar(eq("originales"), any());
+		verify(storage).eliminar("resultados", List.of(YO + "/" + A + ".jpg"));
+	}
+
+	@Test
+	void siOtraFilaUsaElOriginalYEstaPublicadoNoSeEliminaNingunArchivo() {
+		when(repositorio.eliminar(A, YO)).thenReturn(Mono.just(new ArchivosEliminados(
+				"originales/" + YO + "/" + B + ".webp", "resultados/" + YO + "/" + A + ".jpg", true, false, true)));
+
+		StepVerifier.create(servicio.eliminar(YO, A.toString())).verifyComplete();
+
+		verify(storage, never()).eliminar(anyString(), any());
+	}
+
+	@Test
+	void laUltimaFilaQueUsaElOriginalLoEliminaConSuResultado() {
+		when(repositorio.eliminar(A, YO)).thenReturn(Mono.just(new ArchivosEliminados(
+				"originales/" + YO + "/" + B + ".webp", "resultados/" + YO + "/" + A + ".jpg", false, false, false)));
+
+		StepVerifier.create(servicio.eliminar(YO, A.toString())).verifyComplete();
+
+		verify(storage).eliminar("originales", List.of(YO + "/" + B + ".webp"));
+		verify(storage).eliminar("resultados", List.of(YO + "/" + A + ".jpg"));
+	}
+
+	@Test
 	void eliminarUnoAjenoOInexistenteEs404SinTocarStorage() {
 		when(repositorio.eliminar(A, YO)).thenReturn(Mono.empty());
 

@@ -172,6 +172,60 @@ class ClienteStorageTest {
 		assertThat(ultima.get()).isNull();
 	}
 
+	// descargar --------------------------------------------------------------------------------
+
+	@Test
+	void descargarPideElObjetoConLaClaveEnApikeyYDevuelveLosBytes() {
+		byte[] contenido = { (byte) 0x89, 'P', 'N', 'G', 1, 2, 3 };
+		servidor.createContext("/", intercambio -> {
+			registrar(intercambio);
+			intercambio.getResponseHeaders().add("Content-Type", "image/png");
+			intercambio.sendResponseHeaders(200, contenido.length);
+			intercambio.getResponseBody().write(contenido);
+			intercambio.close();
+		});
+		servidor.start();
+
+		StepVerifier.create(cliente().descargar("originales", "u/p.png"))
+				.assertNext(bytes -> assertThat(bytes).isEqualTo(contenido))
+				.verifyComplete();
+
+		Peticion p = ultima.get();
+		assertThat(p.metodo()).isEqualTo("GET");
+		assertThat(p.ruta()).isEqualTo("/storage/v1/object/originales/u/p.png");
+		assertThat(p.apikey()).isEqualTo(CLAVE);
+		assertThat(p.autorizacion()).isNull();
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 400, 401, 403, 404, 500, 503 })
+	void descargarTraduceCualquierErrorDeStorageA502(int estado) {
+		responder(estado, "{\"message\":\"detalle interno " + CLAVE + "\"}");
+
+		StepVerifier.create(cliente().descargar("originales", "u/p.png"))
+				.expectErrorSatisfies(ClienteStorageTest::esStorageNoDisponible)
+				.verify();
+	}
+
+	@Test
+	void descargarUnArchivoVacioEs502() {
+		responder(200, "");
+
+		StepVerifier.create(cliente().descargar("originales", "u/p.png"))
+				.expectErrorSatisfies(ClienteStorageTest::esStorageNoDisponible)
+				.verify();
+	}
+
+	@Test
+	void descargarRechazaRutasQueAlteranLaDireccion() {
+		responder(200, "x");
+
+		StepVerifier.create(cliente().descargar("originales", "../otra/p.png"))
+				.expectError(IllegalArgumentException.class)
+				.verify();
+		assertThat(ultima.get()).isNull();
+	}
+
 	// firmarUrl --------------------------------------------------------------------------------
 
 	@Test

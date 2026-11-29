@@ -51,6 +51,7 @@ class ProcesamientosServiceTest {
 	private ProcesamientosRepository repositorio;
 	private ClienteStorage storage;
 	private ClienteGpu gpu;
+	private HistorialService historial;
 	private ProcesamientosService servicio;
 
 	@BeforeEach
@@ -58,7 +59,8 @@ class ProcesamientosServiceTest {
 		repositorio = mock(ProcesamientosRepository.class);
 		storage = mock(ClienteStorage.class);
 		gpu = mock(ClienteGpu.class);
-		servicio = new ProcesamientosService(repositorio, storage, gpu, CatalogoDePrueba.validador(),
+		historial = mock(HistorialService.class);
+		servicio = new ProcesamientosService(repositorio, storage, gpu, CatalogoDePrueba.validador(), historial,
 				JsonMapper.builder().build());
 
 		when(repositorio.crear(any(), any(), anyString(), anyString(), anyString())).thenReturn(Mono.just(CREADO));

@@ -61,6 +61,10 @@ class ProcesamientosControllerTest {
 				Instant.parse("2026-11-25T15:04:05Z"));
 	}
 
+	private static ResultadoProcesamiento nuevo() {
+		return new ResultadoProcesamiento(respuesta(), false);
+	}
+
 	private static MultipartBodyBuilder formulario(byte[] imagen, String... campos) {
 		MultipartBodyBuilder cuerpo = new MultipartBodyBuilder();
 		if (imagen != null) {
@@ -86,7 +90,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void unaImagenValidaResponde201ConElEsquemaDelProcesamiento() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.just(respuesta()));
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.just(nuevo()));
 
 		enviar(formulario(WEBP, "filtro", "media", "nivel", "medio"))
 				.expectStatus().isCreated()
@@ -105,7 +109,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void entregaAlServicioElUsuarioDelTokenLaImagenYLosCampos() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.just(respuesta()));
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.just(nuevo()));
 
 		// El filtro llega antes que la imagen: el orden de las partes no importa.
 		MultipartBodyBuilder cuerpo = formulario(null, "filtro", "nitidez", "intensidad", "1.5");
@@ -121,7 +125,7 @@ class ProcesamientosControllerTest {
 		@SuppressWarnings("unchecked")
 		ArgumentCaptor<Map<String, String>> campos = ArgumentCaptor.forClass(Map.class);
 		ArgumentCaptor<byte[]> imagen = ArgumentCaptor.forClass(byte[].class);
-		verify(servicio).procesar(eq(UUID.fromString(YO)), imagen.capture(), campos.capture(), anyLong());
+		verify(servicio).atender(eq(UUID.fromString(YO)), imagen.capture(), campos.capture(), anyLong());
 		org.assertj.core.api.Assertions.assertThat(imagen.getValue()).isEqualTo(WEBP);
 		org.assertj.core.api.Assertions.assertThat(campos.getValue())
 				.containsEntry("filtro", "nitidez").containsEntry("intensidad", "1.5").doesNotContainKey("imagen");
@@ -140,13 +144,89 @@ class ProcesamientosControllerTest {
 	}
 
 	@Test
-	void sinLaParteImagenResponde400() {
+	void sinLaParteImagenElServicioRecibeNuloYDecideElError() {
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorApi(
+				HttpStatus.BAD_REQUEST, "cuerpo_invalido", "Falta la parte «imagen» o «originalDe»")));
+
 		enviar(formulario(null, "filtro", "media"))
 				.expectStatus().isBadRequest()
 				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
 				.expectBody()
 				.jsonPath("$.codigo").isEqualTo("cuerpo_invalido");
-		verifyNoInteractions(servicio);
+		ArgumentCaptor<byte[]> imagen = ArgumentCaptor.forClass(byte[].class);
+		verify(servicio).atender(eq(UUID.fromString(YO)), imagen.capture(), any(), anyLong());
+		org.assertj.core.api.Assertions.assertThat(imagen.getValue()).isNull();
+	}
+
+	@Test
+	void conOriginalDeSinImagenEntregaAlServicioElCampoYResponde201() {
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.just(nuevo()));
+
+		enviar(formulario(null, "filtro", "sobel", "originalDe", PROCESAMIENTO, "direccion", "vertical"))
+				.expectStatus().isCreated()
+				.expectBody()
+				.jsonPath("$.id").isEqualTo(PROCESAMIENTO);
+
+		@SuppressWarnings("unchecked")
+		ArgumentCaptor<Map<String, String>> campos = ArgumentCaptor.forClass(Map.class);
+		ArgumentCaptor<byte[]> imagen = ArgumentCaptor.forClass(byte[].class);
+		verify(servicio).atender(eq(UUID.fromString(YO)), imagen.capture(), campos.capture(), anyLong());
+		org.assertj.core.api.Assertions.assertThat(imagen.getValue()).isNull();
+		org.assertj.core.api.Assertions.assertThat(campos.getValue())
+				.containsEntry("originalDe", PROCESAMIENTO).containsEntry("filtro", "sobel")
+				.containsEntry("direccion", "vertical");
+	}
+
+	@Test
+	void unProcesamientoQueYaExistiaResponde200ConElMismoEsquema() {
+		when(servicio.atender(any(), any(), any(), anyLong()))
+				.thenReturn(Mono.just(new ResultadoProcesamiento(respuesta(), true)));
+
+		enviar(formulario(null, "filtro", "media", "originalDe", PROCESAMIENTO))
+				.expectStatus().isOk()
+				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+				.expectBody()
+				.jsonPath("$.id").isEqualTo(PROCESAMIENTO)
+				.jsonPath("$.estado").isEqualTo("lista")
+				.jsonPath("$.originalClave").isEqualTo("originales/" + YO + "/" + PROCESAMIENTO + ".webp")
+				.jsonPath("$.resultadoUrl").isEqualTo("https://firma/resultado");
+	}
+
+	@Test
+	void conImagenYOriginalDeElServicioResponde400() {
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorApi(
+				HttpStatus.BAD_REQUEST, "cuerpo_invalido", "Se envía la imagen o «originalDe», no las dos")));
+
+		enviar(formulario(WEBP, "filtro", "media", "originalDe", PROCESAMIENTO))
+				.expectStatus().isBadRequest()
+				.expectBody()
+				.jsonPath("$.codigo").isEqualTo("cuerpo_invalido");
+	}
+
+	@Test
+	void unOriginalDeAjenoOInexistenteResponde404() {
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorApi(
+				HttpStatus.NOT_FOUND, "no_encontrado", "El procesamiento del que se toma el original no existe")));
+
+		enviar(formulario(null, "filtro", "media", "originalDe", PROCESAMIENTO))
+				.expectStatus().isNotFound()
+				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+				.expectBody()
+				.jsonPath("$.codigo").isEqualTo("no_encontrado")
+				.jsonPath("$.procesamientoId").doesNotExist();
+	}
+
+	@Test
+	void unaSolicitudIdenticaEnCursoResponde409ConElIdDelQueSigueEnCurso() {
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorProcesamiento(
+				new ErrorApi(HttpStatus.CONFLICT, "procesamiento_en_curso", "La misma solicitud sigue en curso"),
+				PROCESAMIENTO)));
+
+		enviar(formulario(null, "filtro", "media", "originalDe", PROCESAMIENTO))
+				.expectStatus().isEqualTo(409)
+				.expectBody()
+				.jsonPath("$.codigo").isEqualTo("procesamiento_en_curso")
+				.jsonPath("$.procesamientoId").isEqualTo(PROCESAMIENTO);
 	}
 
 	@Test
@@ -183,7 +263,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void unaImagenDeExactamente25MbLlegaAlServicio() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.just(respuesta()));
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.just(nuevo()));
 		byte[] limite = new byte[ProcesamientosService.IMAGEN_MAXIMO_BYTES];
 
 		enviar(formulario(limite, "filtro", "media")).expectStatus().isCreated();
@@ -191,7 +271,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void unErrorDeValidacionDelServicioResponde422ConElCampo() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorApi(
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorApi(
 				HttpStatus.UNPROCESSABLE_CONTENT, "parametro_invalido", "«intensidad» debe estar entre 3 y 10",
 				"intensidad")));
 
@@ -206,7 +286,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void unErrorDespuesDeRegistrarLaSolicitudIncluyeElProcesamientoId() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorProcesamiento(
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorProcesamiento(
 				new ErrorApi(HttpStatus.UNPROCESSABLE_CONTENT, "imagen_muy_pequena", "La imagen es demasiado pequeña"),
 				PROCESAMIENTO)));
 
@@ -222,7 +302,7 @@ class ProcesamientosControllerTest {
 
 	@Test
 	void conLaGpuCaidaResponde503ConElProcesamientoId() {
-		when(servicio.procesar(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorProcesamiento(
+		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.error(new ErrorProcesamiento(
 				new ErrorApi(HttpStatus.SERVICE_UNAVAILABLE, "gpu_no_disponible", "El servicio de filtros no está disponible"),
 				PROCESAMIENTO)));
 

@@ -159,6 +159,10 @@ avatares/{usuario_id}/{id_nuevo}.jpg|png|webp
 
 - El mismo `procesamiento_id` vincula el original, el resultado y la fila del historial. La
   imagen de una publicación es su resultado; no se duplica.
+- Los procesamientos de una misma foto comparten el archivo original: el primero lo sube con su
+  `procesamiento_id` y los demás guardan en `procesamientos.original_clave` la misma ruta, sin
+  columnas ni tablas adicionales. La clave del original agrupa así las filas de una foto, y el
+  original se elimina junto con la última fila que lo referencia.
 - **Escritura.** Solo el backend sube y elimina archivos, con la clave secreta y sin
   sobrescritura. No existen políticas de escritura para la clave pública, de modo que ningún
   usuario puede sobrescribir ni eliminar imágenes ajenas.
@@ -180,7 +184,7 @@ avatares/{usuario_id}/{id_nuevo}.jpg|png|webp
    para que el historial muestre la imagen afectada; no hay resultado ni métricas.
 5. **Limpieza:** al reemplazar un avatar se elimina el anterior; al eliminar un procesamiento
    o una cuenta, el backend elimina sus archivos, ya que Supabase no lo hace de forma
-   automática.
+   automática. El original compartido solo se elimina con la última fila que lo usa.
 
 ### Límites del plan gratuito
 

@@ -52,6 +52,39 @@ public class ValidadorFiltros {
 		return new SolicitudFiltro(definicion.filtro(), validados);
 	}
 
+	/**
+	 * Parámetros que se aplican a un filtro con los valores indicados: los del filtro, cada uno con
+	 * el valor dado o, si falta, el valor por defecto, en forma canónica (los números sin ceros
+	 * sobrantes, de modo que {@code 1} y {@code 1.0}, o {@code 1.50} y {@code 1.5}, coinciden). Lo
+	 * que el filtro no utiliza se descarta. Sirve para comparar lo pedido con lo que se aplicó, que
+	 * incluye los valores por defecto, sin consultar al servicio de GPU.
+	 *
+	 * @param valores valores pedidos o aplicados, por nombre; los números pueden ser números o texto
+	 * @return los parámetros del filtro por nombre; vacío si el filtro no existe
+	 */
+	public Map<String, String> aplicados(String filtro, Map<String, ?> valores) {
+		Map<String, String> aplicados = new LinkedHashMap<>();
+		catalogo.buscar(filtro).ifPresent(definicion -> {
+			for (Parametro parametro : definicion.parametros()) {
+				Object valor = valores.get(parametro.nombre());
+				String texto = valor == null ? parametro.defecto() : String.valueOf(valor);
+				aplicados.put(parametro.nombre(), canonico(parametro, texto));
+			}
+		});
+		return aplicados;
+	}
+
+	private static String canonico(Parametro parametro, String texto) {
+		if (Parametro.OPCION.equals(parametro.tipo())) {
+			return texto;
+		}
+		try {
+			return new BigDecimal(texto.trim()).stripTrailingZeros().toPlainString();
+		} catch (NumberFormatException e) {
+			return texto;
+		}
+	}
+
 	private static String normalizar(Parametro parametro, String valor) {
 		if (Parametro.OPCION.equals(parametro.tipo())) {
 			if (!parametro.valores().contains(valor)) {

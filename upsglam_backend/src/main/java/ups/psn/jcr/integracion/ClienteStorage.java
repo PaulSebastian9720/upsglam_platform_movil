@@ -68,6 +68,25 @@ public class ClienteStorage {
 				.doOnError(error -> registrarFalla("subir", bucket, error));
 	}
 
+	/**
+	 * Descarga un archivo del bucket y lo entrega completo en memoria; el límite es el de la imagen
+	 * más grande que admite el bucket (el de {@code StorageConfig}). Un archivo vacío o inexistente
+	 * es una falla de Storage, igual que cualquier otro estado de error.
+	 */
+	public Mono<byte[]> descargar(String bucket, String ruta) {
+		return Mono.defer(() -> cliente.get()
+				.uri(API + "/object/" + objeto(bucket, ruta))
+				.header("apikey", claveSecreta)
+				.retrieve()
+				.onStatus(estado -> estado.isError(), respuesta -> fallo("descargar", respuesta.statusCode().value(), respuesta.releaseBody()))
+				.bodyToMono(byte[].class)
+				.timeout(propiedades.tiempoRespuesta()))
+				.switchIfEmpty(Mono.error(new ErrorApi(HttpStatus.BAD_GATEWAY, "storage_no_disponible",
+						"Storage devolvió un archivo vacío")))
+				.onErrorMap(ClienteStorage::traducir)
+				.doOnError(error -> registrarFalla("descargar", bucket, error));
+	}
+
 	/** Genera una URL firmada con vigencia de {@value #VIGENCIA_FIRMA_SEGUNDOS} segundos. */
 	public Mono<String> firmarUrl(String bucket, String ruta) {
 		return Mono.defer(() -> cliente.post()

@@ -165,4 +165,36 @@ class SubidasTest {
 				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande"))
 				.verify();
 	}
+
+	@Test
+	void conArchivoOpcionalSinLaParteDevuelveElArchivoNuloYLosCampos() {
+		StepVerifier.create(Subidas.leerFormularioConArchivoOpcional(
+				Flux.concat(campo("filtro", "media"), campo("originalDe", "abc")), "imagen", 100))
+				.assertNext(f -> {
+					assertThat(f.archivo()).isNull();
+					assertThat(f.campos()).containsEntry("filtro", "media").containsEntry("originalDe", "abc");
+				})
+				.verifyComplete();
+		StepVerifier.create(Subidas.leerFormularioConArchivoOpcional(Flux.empty(), "imagen", 100))
+				.assertNext(f -> assertThat(f.archivo()).isNull())
+				.verifyComplete();
+	}
+
+	@Test
+	void conArchivoOpcionalLeeElArchivoSiLlega() {
+		StepVerifier.create(Subidas.leerFormularioConArchivoOpcional(
+				Flux.concat(campo("filtro", "media"), archivo("imagen", "abc")), "imagen", 100))
+				.assertNext(f -> assertThat(new String(f.archivo(), StandardCharsets.UTF_8)).isEqualTo("abc"))
+				.verifyComplete();
+	}
+
+	@Test
+	void conArchivoOpcionalUnaParteQueNoEsArchivoOQueExcedeElLimiteSigueSiendoUnError() {
+		StepVerifier.create(Subidas.leerFormularioConArchivoOpcional(campo("imagen", "texto"), "imagen", 100))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.BAD_REQUEST, "cuerpo_invalido"))
+				.verify();
+		StepVerifier.create(Subidas.leerFormularioConArchivoOpcional(archivo("imagen", "12345678901"), "imagen", 10))
+				.expectErrorSatisfies(e -> esErrorApi(e, HttpStatus.CONTENT_TOO_LARGE, "archivo_muy_grande"))
+				.verify();
+	}
 }

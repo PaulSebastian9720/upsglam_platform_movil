@@ -28,7 +28,8 @@ public final class Subidas {
 	/**
 	 * Un archivo y los campos de texto que lo acompañan.
 	 *
-	 * @param archivo contenido del archivo
+	 * @param archivo contenido del archivo; {@code null} solo en la lectura de un archivo opcional
+	 *                cuando la parte no llegó
 	 * @param campos  campos de texto por nombre; si un nombre se repite, vale el primero
 	 */
 	public record Formulario(byte[] archivo, Map<String, String> campos) {
@@ -56,9 +57,23 @@ public final class Subidas {
 	 * se recorta, porque ningún valor admitido por la API es tan largo.
 	 */
 	public static Mono<Formulario> leerFormulario(Flux<PartEvent> partes, String nombre, int maximoBytes) {
+		return leer(partes, nombre, maximoBytes, true);
+	}
+
+	/**
+	 * Igual que {@link #leerFormulario}, pero la parte del archivo puede faltar: en ese caso el
+	 * {@link Formulario#archivo() archivo} es {@code null}. Una parte con ese nombre que no es un
+	 * archivo, o que supera el límite, sigue siendo un error.
+	 */
+	public static Mono<Formulario> leerFormularioConArchivoOpcional(Flux<PartEvent> partes, String nombre,
+			int maximoBytes) {
+		return leer(partes, nombre, maximoBytes, false);
+	}
+
+	private static Mono<Formulario> leer(Flux<PartEvent> partes, String nombre, int maximoBytes, boolean obligatorio) {
 		return partes
 				.collect(() -> new Lector(nombre, maximoBytes), Lector::agregar)
-				.flatMap(Lector::resultado);
+				.flatMap(lector -> lector.resultado(obligatorio));
 	}
 
 	/** Estado de una lectura: acumula los bytes de la primera parte con el nombre pedido. */
@@ -114,7 +129,10 @@ public final class Subidas {
 			}
 		}
 
-		Mono<Formulario> resultado() {
+		Mono<Formulario> resultado(boolean obligatorio) {
+			if (!encontrada && !obligatorio) {
+				return Mono.just(new Formulario(null, Map.copyOf(campos)));
+			}
 			if (!encontrada || !esArchivo) {
 				return Mono.error(new ErrorApi(HttpStatus.BAD_REQUEST, "cuerpo_invalido",
 						"Falta el archivo en la parte «" + nombre + "»"));
