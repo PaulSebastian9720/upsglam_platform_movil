@@ -147,6 +147,73 @@ abstract final class AppMedida {
   static const pestana = 48.0;
   static const lineaPestana = 3.0;
   static const bolaSube = 5.0; // cuánto se eleva sobre el centro de la barra
+  static const apilado = 20.0; // cuánto asoma cada resultado apilado
+  static const aroApilado = 2.0; // separa un resultado del que tiene debajo
+  static const miniaturaFiltro = 60.0; // filtros de la página de la foto
+  static const bordeMiniatura = 3.0;
+}
+
+/// La ficha técnica de una foto: una consola oscura, igual en los dos temas.
+/// Los valores van en la fuente monoespaciada del sistema.
+abstract final class AppConsola {
+  static const fuente = 'monospace';
+
+  static const fondo = Color(0xFF0B0C0F);
+
+  /// Líneas finas de barrido que cruzan el fondo.
+  static const barrido = Color(0x0AF5F5F7);
+  static const borde = AppColors.azul;
+  static const destaque = AppColors.amarillo;
+  static final texto = AppPaleta.oscura.texto;
+  static final etiqueta = AppPaleta.oscura.azulEstado;
+  static final bien = AppPaleta.oscura.verde;
+  static final mal = AppPaleta.oscura.rojoTexto;
+
+  /// Bloques que faltan para llenar una barra.
+  static final vacio = AppPaleta.oscura.campo;
+
+  /// Lo que no se midió, sino que se calculó.
+  static final calculado = AppPaleta.oscura.linea;
+
+  static const tamano = 12.0;
+  static const lineaAlto = 17.0;
+  static const tamanoFranja = 15.0;
+  static const tamanoSeccion = 13.0;
+  static const altoFranja = 20.0;
+  static const altoSeccion = 18.0;
+  static const separacionFilas = 3.0; // entre filas de una caja
+  static const separacionTitulo = 2.0; // bajo el título de una caja
+  static const bordeCaja = 2.0;
+  static const barridoAlto = 3.0; // una línea de barrido cada tanto
+  static const margen = AppEspacio.base;
+  static const margenAbajo = 28.0; // deja sitio a los puntos de las vistas
+  static const relleno = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
+  static const rellenoFranja = EdgeInsets.symmetric(
+    horizontal: 10,
+    vertical: 6,
+  );
+  static const separacion = 10.0; // entre cajas
+  static const bloquesBarra = 24;
+  static const bloqueAncho = 8.0;
+  static const bloqueAlto = 10.0;
+  static const bloqueSeparacion = 2.0;
+  static const punto = 8.0; // puntos cuadrados que marcan la vista
+  static const puntoSeparacion = 6.0;
+  static const puntoAbajo = 10.0;
+
+  static TextStyle estilo({
+    Color? color,
+    double tam = tamano,
+    double alto = lineaAlto,
+    FontWeight peso = FontWeight.w400,
+  }) => TextStyle(
+    fontFamily: fuente,
+    fontSize: tam,
+    height: alto / tam,
+    fontWeight: peso,
+    color: color ?? texto,
+    letterSpacing: 0,
+  );
 }
 
 /// Colores propios que no existen en [ColorScheme].

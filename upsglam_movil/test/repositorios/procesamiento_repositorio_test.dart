@@ -316,20 +316,57 @@ void main() {
     });
   });
 
-  group('historial', () {
-    test('pide GET /historial sin cursor la primera vez', () async {
+  Map<String, Object?> grupoJson() => {
+    'originalClave': 'originales/yo/o-1.webp',
+    'originalUrl': 'http://servidor/o/o-1.webp?firma=a',
+    'creado': '2026-11-28T15:04:05Z',
+    'procesamientos': [
+      {
+        'id': 'p-2',
+        'filtro': 'laplaciano',
+        'parametros': {'intensidad': 8},
+        'estado': 'lista',
+        'resultadoUrl': 'http://servidor/r/p-2.jpg?firma=a',
+        'resultadoClave': 'resultados/yo/p-2.jpg',
+        'publicacionId': 'pub-1',
+        'creado': '2026-11-28T15:04:05Z',
+      },
+      {
+        'id': 'p-1',
+        'filtro': 'media',
+        'parametros': {'nivel': 'medio'},
+        'estado': 'fallo',
+        'resultadoUrl': null,
+        'resultadoClave': null,
+        'publicacionId': null,
+        'error': 'cola_llena',
+        'creado': '2026-11-28T15:00:00Z',
+      },
+    ],
+  };
+
+  group('historial por foto', () {
+    test('pide GET /historial/fotos sin cursor la primera vez', () async {
       responder = (_) => _resp(200, {
-        'elementos': [_json('p-2'), _json('p-1', estado: 'fallo')],
+        'elementos': [grupoJson()],
         'siguienteCursor': 'AbC==',
         'hayMas': true,
       });
-      final pagina = await repositorio.historial();
+      final pagina = await repositorio.historialFotos();
       final p = pedidas.single;
       expect(p.method, 'GET');
-      expect(p.url.path, '/api/historial');
+      expect(p.url.path, '/api/historial/fotos');
       expect(p.url.queryParameters, isEmpty);
-      expect(pagina.elementos.map((e) => e.id), ['p-2', 'p-1']);
-      expect(pagina.elementos.last.estado, EstadoProcesamiento.fallo);
+      final foto = pagina.elementos.single;
+      expect(foto.originalClave, 'originales/yo/o-1.webp');
+      expect(foto.original, 'http://servidor/o/o-1.webp?firma=a');
+      expect(foto.procesamientos.map((e) => e.id), ['p-2', 'p-1']);
+      // Cada filtro recibe el original de la foto.
+      expect(foto.procesamientos.last.original, foto.original);
+      expect(foto.procesamientos.last.originalClave, foto.originalClave);
+      expect(foto.procesamientos.last.estado, EstadoProcesamiento.fallo);
+      expect(foto.procesamientos.first.publicacionId, 'pub-1');
+      expect(foto.procesamientos.first.nivel!.nombre, 'Fuerte');
       expect(pagina.siguienteCursor, 'AbC==');
       expect(pagina.hayMas, isTrue);
     });
@@ -340,10 +377,13 @@ void main() {
         'siguienteCursor': null,
         'hayMas': false,
       });
-      final pagina = await repositorio.historial(cursor: 'AbC==', limite: 15);
+      final pagina = await repositorio.historialFotos(
+        cursor: 'AbC==',
+        limite: 10,
+      );
       expect(pedidas.single.url.queryParameters, {
         'cursor': 'AbC==',
-        'limite': '15',
+        'limite': '10',
       });
       expect(pagina.elementos, isEmpty);
       expect(pagina.hayMas, isFalse);
@@ -352,8 +392,106 @@ void main() {
 
     test('un error del servidor llega como FalloApi', () async {
       responder = (_) => _resp(422, {'codigo': 'campo_invalido'});
-      final e = await falla(() => repositorio.historial(cursor: 'mal'));
+      final e = await falla(() => repositorio.historialFotos(cursor: 'mal'));
       expect(e.estado, 422);
+    });
+  });
+
+  group('foto con ficha técnica', () {
+    test('pide GET /procesamientos/{id}/foto y lee las métricas', () async {
+      final json = grupoJson();
+      (json['procesamientos']! as List)[0] = {
+        ...(json['procesamientos']! as List)[0] as Map<String, Object?>,
+        'metricas': {
+          'gpuSolicitudId': 'e0e028d9aaaa',
+          'ancho': 1170,
+          'alto': 576,
+          'hilosLanzados': 1363968,
+          'msKernel': 0.55,
+          'msCpuGpu': 0.98,
+          'msGpuCpu': 2.99,
+          'msTotalServicio': 57.23,
+          'msTotalApi': 2451.88,
+          'tiemposServicio': {
+            'decodificacion': 39.85,
+            'cola': 0.14,
+            'gpu': 12.99,
+            'codificacion': 4.0,
+            'total': 57.23,
+          },
+          'kernels': [
+            {
+              'orden': 1,
+              'kernel': 'convolucion_gris',
+              'bloque': [16, 16],
+              'grid': [74, 36],
+              'hilos': 681984,
+              'ms': 0.28,
+            },
+            {
+              'orden': 2,
+              'kernel': 'convolucion_gris',
+              'bloque': [16, 16],
+              'grid': [74, 36],
+              'hilos': 681984,
+              'ms': 0.27,
+            },
+          ],
+        },
+      };
+      responder = (_) => _resp(200, json);
+      final foto = await repositorio.foto('p-2');
+      expect(pedidas.single.method, 'GET');
+      expect(pedidas.single.url.path, '/api/procesamientos/p-2/foto');
+      final m = foto.procesamientos.first.metricas!;
+      expect(m.pixeles, 673920);
+      expect(m.hilosSinPixel, 8064);
+      expect(m.kernels.map((k) => k.ms), [0.28, 0.27]);
+      expect(m.kernels.first.bloque, (16, 16));
+      expect(m.kernels.first.bloques, 2664);
+      // CPU del filtro: GPU del servicio menos kernels y las dos copias.
+      expect(m.msCpuFiltro, closeTo(12.99 - 0.55 - 0.98 - 2.99, 1e-9));
+      expect(m.msFueraDelServicio, closeTo(2451.88 - 57.23, 1e-9));
+      expect(foto.procesamientos.last.metricas, isNull);
+    });
+
+    test('las métricas de un filtro que falló llegan sin cifras', () async {
+      final json = grupoJson();
+      (json['procesamientos']! as List)[1] = {
+        ...(json['procesamientos']! as List)[1] as Map<String, Object?>,
+        'metricas': {
+          'gpuSolicitudId': null,
+          'ancho': null,
+          'alto': null,
+          'hilosLanzados': null,
+          'msKernel': null,
+          'msCpuGpu': null,
+          'msGpuCpu': null,
+          'msTotalServicio': null,
+          'msTotalApi': null,
+          'tiemposServicio': null,
+          'kernels': <Object>[],
+        },
+      };
+      responder = (_) => _resp(200, json);
+      final foto = await repositorio.foto('p-1');
+      final m = foto.procesamientos.last.metricas!;
+      expect(m.hayDatos, isFalse);
+      expect(m.hayTiempos, isFalse);
+      expect(m.msCpuFiltro, isNull);
+      expect(m.pixeles, isNull);
+    });
+
+    test('un procesamiento ajeno o inexistente es un 404', () async {
+      responder = (_) => _resp(404, {'codigo': 'no_encontrado'});
+      final e = await falla(() => repositorio.foto('x'));
+      expect(e.estado, 404);
+      expect(e.codigo, 'no_encontrado');
+    });
+
+    test('una respuesta sin procesamientos no es válida', () async {
+      responder = (_) => _resp(200, {...grupoJson(), 'procesamientos': []});
+      expect(() => repositorio.foto('p-1'), throwsA(isA<FormatException>()));
     });
   });
 

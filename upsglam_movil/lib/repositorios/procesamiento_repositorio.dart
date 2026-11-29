@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/foto_historial.dart';
 import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
@@ -88,17 +89,25 @@ class ProcesamientoRepositorio {
     }
   }
 
-  /// Una página del historial, del más nuevo al más antiguo, con cualquier
-  /// estado.
-  Future<Pagina<Procesamiento>> historial({
+  /// Una página del historial agrupado por foto: cada elemento es una foto
+  /// con todos sus filtros, de la que tiene el filtro más reciente a la más
+  /// antigua. No trae las métricas de GPU.
+  Future<Pagina<FotoHistorial>> historialFotos({
     String? cursor,
     int? limite,
   }) async => Pagina.deJson(
     await _api.get(
-      '/historial',
+      '/historial/fotos',
       consulta: {'limite': ?limite?.toString(), 'cursor': ?cursor},
     ),
-    Procesamiento.deJson,
+    FotoHistorial.deJson,
+  );
+
+  /// La foto a la que pertenece el procesamiento [id], con todos sus filtros
+  /// y la ficha técnica de GPU de cada uno. Son datos privados del
+  /// propietario.
+  Future<FotoHistorial> foto(String id) async => FotoHistorial.deJson(
+    await _api.get('/procesamientos/${Uri.encodeComponent(id)}/foto'),
   );
 
   Future<Procesamiento> procesamiento(String id) async => Procesamiento.deJson(

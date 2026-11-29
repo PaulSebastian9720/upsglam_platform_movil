@@ -8,18 +8,17 @@ import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/aviso_filtro.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/boton_secundario.dart';
-import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
-import 'package:upsglam_movil/componentes/rueda_filtro.dart';
-import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
 import 'package:upsglam_movil/modelos/resultado_filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/utilidades/formatos.dart';
-import 'package:upsglam_movil/paginas/historial_detalle/componentes/rueda_pendiente.dart';
+import 'package:upsglam_movil/paginas/historial_detalle/componentes/ficha_consola.dart';
+import 'package:upsglam_movil/paginas/historial_detalle/componentes/miniaturas_filtros.dart';
+import 'package:upsglam_movil/paginas/historial_detalle/componentes/vistas_foto.dart';
 import 'package:upsglam_movil/paginas/historial_detalle/historial_detalle_controller.dart';
 
 class HistorialDetallePage extends StatelessWidget {
@@ -55,9 +54,13 @@ class _HistorialDetalleVista extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Expanded(
-                    child: EncabezadoPagina(titulo: p?.filtro.nombre ?? ''),
+                  IconButton(
+                    tooltip: 'Volver',
+                    onPressed: () => Navigator.maybePop(context),
+                    icon: const AppIcono(Iconos.atras),
                   ),
+                  const SizedBox(width: AppEspacio.s),
+                  Expanded(child: _Titulo(p)),
                   if (p != null) _Estado(p),
                 ],
               ),
@@ -78,6 +81,40 @@ class _HistorialDetalleVista extends StatelessWidget {
   }
 }
 
+/// El filtro en grande y, debajo, la variante que se usó. Los filtros sin
+/// niveles, como UPS, no tienen variante.
+class _Titulo extends StatelessWidget {
+  const _Titulo(this.procesamiento);
+
+  final Procesamiento? procesamiento;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final variante = procesamiento?.nivel?.nombre;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          procesamiento?.filtro.nombre ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tema.textTheme.headlineSmall,
+        ),
+        if (variante != null)
+          Text(
+            variante,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tema.textTheme.labelMedium?.copyWith(
+              color: tema.colorScheme.primary,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Estado y fecha, a la derecha del título.
 class _Estado extends StatelessWidget {
   const _Estado(this.procesamiento);
@@ -88,11 +125,13 @@ class _Estado extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final estados = tema.extension<AppEstados>()!;
-    final (texto, color) = switch (procesamiento.estado) {
-      EstadoProcesamiento.aplicando => ('Aplicando', estados.aplicando),
-      EstadoProcesamiento.lista => ('Lista', estados.lista),
-      EstadoProcesamiento.fallo => ('Falló', estados.fallo),
-    };
+    final (texto, color) = procesamiento.publicado
+        ? ('Publicada', tema.colorScheme.primary)
+        : switch (procesamiento.estado) {
+            EstadoProcesamiento.aplicando => ('Aplicando', estados.aplicando),
+            EstadoProcesamiento.lista => ('Lista', estados.lista),
+            EstadoProcesamiento.fallo => ('Falló', estados.fallo),
+          };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -170,25 +209,25 @@ class _CuerpoState extends State<_Cuerpo> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     final p = detalle.procesamiento;
-    final foto = detalle.foto;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           // Publicación: todo el ancho, 5:6. El hueco existe antes de cargar.
           child: AspectRatio(
             aspectRatio: AppMedida.proporcionPublicacion,
-            child: foto == null
-                ? ColoredBox(color: tema.colorScheme.surfaceContainerHighest)
-                : ZoomEnSitio(
-                    child: ImagenApp.recurso(
-                      foto,
-                      clave: detalle.claveFoto,
-                      descripcion: detalle.viendoOriginal
-                          ? 'Foto original'
-                          : 'Resultado con ${p!.filtro.nombre}',
-                    ),
+            child: p == null
+                ? ColoredBox(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                  )
+                : VistasFoto(
+                    // Cambia al elegir otro filtro: la ficha es la suya.
+                    key: ValueKey(p.id),
+                    foto: _foto(context, p),
+                    ficha: (context, area) =>
+                        FichaConsola.vistas(context, p, area),
                   ),
           ),
         ),
@@ -200,7 +239,24 @@ class _CuerpoState extends State<_Cuerpo> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _ruedas(context, p),
+                  MiniaturasFiltros(
+                    original: detalle.grupo?.original,
+                    claveOriginal: detalle.grupo?.originalClave,
+                    procesamientos: detalle.procesamientos,
+                    elegido: p.id,
+                    viendoOriginal: detalle.viendoOriginal,
+                    alElegir: (e) => detalle.seleccionar(e.id),
+                    alElegirOriginal: detalle.verOriginal,
+                  ),
+                  if (p.estado == EstadoProcesamiento.fallo) ...[
+                    const SizedBox(height: AppEspacio.m),
+                    Text(
+                      'No se pudo aplicar. Tu foto sigue aquí.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   const Spacer(),
                   const SizedBox(height: AppEspacio.base),
                   ..._botones(context, p),
@@ -212,39 +268,22 @@ class _CuerpoState extends State<_Cuerpo> {
     );
   }
 
-  Widget _ruedas(BuildContext context, Procesamiento p) {
-    final tema = Theme.of(context);
-    return Row(
-      children: [
-        RuedaFiltro(
-          filtro: Filtro.original,
-          seleccionada: detalle.viendoOriginal,
-          alPulsar: detalle.verOriginal,
-        ),
-        const SizedBox(width: AppEspacio.s),
-        if (detalle.lista)
-          RuedaFiltro(
-            filtro: p.filtro,
-            seleccionada: !detalle.viendoOriginal,
-            alPulsar: detalle.verResultado,
-          )
-        else
-          RuedaPendiente(
-            filtro: p.filtro,
-            fallo: p.estado == EstadoProcesamiento.fallo,
-          ),
-        if (p.estado == EstadoProcesamiento.fallo) ...[
-          const SizedBox(width: AppEspacio.m),
-          Expanded(
-            child: Text(
-              'No se pudo aplicar. Tu foto sigue aquí.',
-              style: tema.textTheme.bodyMedium?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ],
+  /// La primera vista: la foto del filtro, o la original si se eligió.
+  Widget _foto(BuildContext context, Procesamiento p) {
+    final foto = detalle.foto;
+    if (foto == null) {
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      );
+    }
+    return ZoomEnSitio(
+      child: ImagenApp.recurso(
+        foto,
+        clave: detalle.claveFoto,
+        descripcion: detalle.viendoOriginal
+            ? 'Foto original'
+            : 'Resultado con ${p.filtro.nombre}',
+      ),
     );
   }
 

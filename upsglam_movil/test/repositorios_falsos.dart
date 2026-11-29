@@ -10,6 +10,8 @@ import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/foto_historial.dart';
+import 'package:upsglam_movil/modelos/metricas_gpu.dart';
 import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
@@ -166,15 +168,22 @@ Procesamiento procesamientoLista(
   DateTime? creado,
   String? publicacionId,
   NivelFiltro? nivel,
+  Map<String, Object?> parametros = const {},
+
+  /// Ruta del original: dos procesamientos con la misma son de la misma foto.
+  String? originalClave,
 }) => Procesamiento(
   id: id,
   filtro: filtro,
-  parametros: {if (nivel != null) filtro.parametro!: nivel.valor},
+  parametros: {
+    ...parametros,
+    if (nivel != null) filtro.parametro!: nivel.valor,
+  },
   estado: EstadoProcesamiento.lista,
   publicacionId: publicacionId,
   creado: creado ?? DateTime(2026, 11, 28, 10),
-  original: 'http://servidor/o/$id.webp?firma=1',
-  originalClave: 'originales/yo-id/$id.webp',
+  original: 'http://servidor/o/${originalClave ?? id}.webp?firma=1',
+  originalClave: originalClave ?? 'originales/yo-id/$id.webp',
   resultado: 'http://servidor/r/$id.jpg?firma=1',
   resultadoClave: 'resultados/yo-id/$id.jpg',
 );
@@ -187,16 +196,19 @@ final nivelRelieve = Filtro.relieve.niveles[2];
 final nivelSobel = Filtro.sobel.niveles[2];
 
 /// Un procesamiento que el servidor no pudo terminar.
-Procesamiento procesamientoFallo(String id, {Filtro filtro = Filtro.media}) =>
-    Procesamiento(
-      id: id,
-      filtro: filtro,
-      estado: EstadoProcesamiento.fallo,
-      creado: DateTime(2026, 11, 28, 9),
-      original: 'http://servidor/o/$id.webp?firma=1',
-      originalClave: 'originales/yo-id/$id.webp',
-      error: 'cola_llena',
-    );
+Procesamiento procesamientoFallo(
+  String id, {
+  Filtro filtro = Filtro.media,
+  String? originalClave,
+}) => Procesamiento(
+  id: id,
+  filtro: filtro,
+  estado: EstadoProcesamiento.fallo,
+  creado: DateTime(2026, 11, 28, 9),
+  original: 'http://servidor/o/${originalClave ?? id}.webp?firma=1',
+  originalClave: originalClave ?? 'originales/yo-id/$id.webp',
+  error: 'cola_llena',
+);
 
 /// Procesamientos y historial en memoria para las pruebas de páginas y
 /// controladores.
@@ -263,11 +275,19 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
           )) {
         throw const FalloApi(estado: 404, codigo: 'no_encontrado');
       }
-      final nuevo = procesamientoLista(
+      var nuevo = procesamientoLista(
         'n${++_siguiente}',
         filtro: filtro,
         nivel: nivel,
       );
+      // Un filtro pedido sobre otro comparte su foto original.
+      if (originalDe != null) {
+        final origen = historialLista.firstWhere((p) => p.id == originalDe);
+        nuevo = nuevo.conOriginal(
+          original: origen.original,
+          clave: origen.originalClave,
+        );
+      }
       historialLista.insert(0, nuevo);
       return nuevo;
     } finally {
@@ -275,18 +295,84 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
     }
   }
 
+  /// La ficha técnica de GPU de cada procesamiento, por id. Sin entrada, el
+  /// procesamiento llega sin métricas.
+  final metricasPorId = <String, MetricasGpu>{};
+
+  /// Cada petición de la foto de un procesamiento (`GET .../foto`).
+  final fotosPedidas = <String>[];
+
+  /// Las fotos del historial: los procesamientos con el mismo original,
+  /// del más nuevo al más antiguo. [historialLista] va del más nuevo al más
+  /// antiguo.
+  List<FotoHistorial> get _fotos {
+    final porClave = <String, List<Procesamiento>>{};
+    for (final p in historialLista) {
+      porClave.putIfAbsent(p.originalClave ?? p.id, () => []).add(p);
+    }
+    return [
+      for (final e in porClave.entries)
+        FotoHistorial(
+          originalClave: e.key,
+          original: e.value.first.original,
+          creado: e.value.first.creado,
+          procesamientos: e.value,
+        ),
+    ];
+  }
+
   @override
-  Future<Pagina<Procesamiento>> historial({String? cursor, int? limite}) async {
+  Future<Pagina<FotoHistorial>> historialFotos({
+    String? cursor,
+    int? limite,
+  }) async {
     paginas.add(cursor);
     await espera?.future;
     if (fallo != null) throw fallo!;
-    final tamano = limite ?? 15;
+    final fotos = _fotos;
+    final tamano = limite ?? 10;
     final desde = cursor == null ? 0 : int.parse(cursor);
-    final hasta = (desde + tamano).clamp(0, historialLista.length);
+    final hasta = (desde + tamano).clamp(0, fotos.length);
     return Pagina(
-      elementos: historialLista.sublist(desde, hasta),
-      siguienteCursor: hasta < historialLista.length ? '$hasta' : null,
-      hayMas: hasta < historialLista.length,
+      elementos: fotos.sublist(desde, hasta),
+      siguienteCursor: hasta < fotos.length ? '$hasta' : null,
+      hayMas: hasta < fotos.length,
+    );
+  }
+
+  @override
+  Future<FotoHistorial> foto(String id) async {
+    fotosPedidas.add(id);
+    await espera?.future;
+    if (fallo != null) throw fallo!;
+    final foto = _fotos.firstWhere(
+      (f) => f.procesamientos.any((p) => p.id == id),
+      orElse: () => throw const FalloApi(estado: 404, codigo: 'no_encontrado'),
+    );
+    return FotoHistorial(
+      originalClave: foto.originalClave,
+      original: foto.original,
+      creado: foto.creado,
+      procesamientos: [
+        for (final p in foto.procesamientos)
+          if (metricasPorId[p.id] case final m?)
+            Procesamiento(
+              id: p.id,
+              filtro: p.filtro,
+              estado: p.estado,
+              creado: p.creado,
+              parametros: p.parametros,
+              original: p.original,
+              originalClave: p.originalClave,
+              resultado: p.resultado,
+              resultadoClave: p.resultadoClave,
+              error: p.error,
+              publicacionId: p.publicacionId,
+              metricas: m,
+            )
+          else
+            p,
+      ],
     );
   }
 
@@ -303,7 +389,17 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
   @override
   Future<Procesamiento> reintentar(Procesamiento procesamiento) async {
     reintentados.add(procesamiento.id);
-    return aplicar(ruta: 'original.webp', filtro: procesamiento.filtro);
+    final nuevo = await aplicar(
+      ruta: 'original.webp',
+      filtro: procesamiento.filtro,
+    );
+    // El filtro repetido es de la misma foto.
+    historialLista[historialLista.indexWhere((p) => p.id == nuevo.id)] = nuevo
+        .conOriginal(
+          original: procesamiento.original,
+          clave: procesamiento.originalClave,
+        );
+    return historialLista.firstWhere((p) => p.id == nuevo.id);
   }
 
   @override
@@ -607,3 +703,43 @@ class ComentariosFalsos implements ComentariosRepositorio {
     lista.removeWhere((c) => c.id == comentarioId);
   }
 }
+
+/// La ficha técnica de un filtro con [kernels] kernels (dos por omisión)
+/// sobre una foto de 1170 × 576.
+MetricasGpu metricasDeEjemplo({int kernels = 2}) => MetricasGpu(
+  gpuSolicitudId: 'e0e028d9c1b24a7f9f3a5d6e7b8c9d0a',
+  ancho: 1170,
+  alto: 576,
+  hilosLanzados: 681984 * kernels,
+  msKernel: 0.95,
+  msCpuGpu: 0.98,
+  msGpuCpu: 2.99,
+  msTotalServicio: 57.23,
+  msTotalApi: 2451.88,
+  tiemposServicio: const TiemposServicio(
+    decodificacion: 39.85,
+    cola: 0.14,
+    gpu: 12.99,
+    codificacion: 4,
+    total: 57.23,
+  ),
+  kernels: [
+    for (var i = 0; i < kernels; i++)
+      KernelGpu(
+        orden: i + 1,
+        kernel: const [
+          'convolucion_gris',
+          'sobel',
+          'colorear_ups',
+          'mezcla_final',
+        ][i % 4],
+        bloque: (16, 16),
+        grid: (74, 36),
+        hilos: 681984,
+        ms: i == 0 ? 0.30 : 0.65 / (kernels - 1),
+      ),
+  ],
+);
+
+/// La ficha de un filtro que falló antes de lanzar kernels: sin cifras.
+MetricasGpu metricasSinCifras() => const MetricasGpu();

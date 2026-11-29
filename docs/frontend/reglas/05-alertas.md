@@ -38,7 +38,7 @@ Al tocar una rueda en Editar cuyo filtro aún no se aplicó a la foto, la solici
 | 422 con `imagen_muy_pequena` | Mensaje breve «La foto es muy pequeña para este filtro», sin botones | |
 | Otros códigos | Mensaje breve «No se pudo aplicar el filtro», sin botones | |
 
-En el detalle del historial, Reintentar de un filtro fallido baja la foto original del servidor y la envía de nuevo con el mismo filtro; si falla, muestra los mismos avisos. Guardar descarga el resultado y lo guarda en la galería del teléfono: sin conexión ofrece Reintentar con `sinConexion`; si la persona no da acceso a la galería, el mensaje breve «Permite el acceso a la galería para guardar la foto»; en otro caso, «No se pudo guardar la foto»; y al terminar, «Foto guardada en tu galería».
+En la página de una foto del historial, Reintentar de un filtro fallido baja la foto original del servidor y la envía de nuevo con el mismo filtro; si falla, muestra los mismos avisos. Guardar descarga el resultado y lo guarda en la galería del teléfono: sin conexión ofrece Reintentar con `sinConexion`; si la persona no da acceso a la galería, el mensaje breve «Permite el acceso a la galería para guardar la foto»; en otro caso, «No se pudo guardar la foto»; y al terminar, «Foto guardada en tu galería».
 
 ## De error a alerta
 La conversión de errores en alertas se hace en un único lugar, `ApiService` (`servicios/api`), a partir de los códigos de respuesta del backend y nunca de sus textos. El servicio lanza un `FalloApi` con el código HTTP, el `codigo` del cuerpo, el `campo` (si lo hay) y el tipo de alerta correspondiente; el controlador lo recibe a través del repositorio y la página muestra la alerta con `AppAlerta`.
@@ -58,7 +58,7 @@ Códigos HTTP, según el [contrato del backend](../../backend/api.md):
 
 ## Cuándo no usar alerta
 - Dato mal escrito: se muestra el error bajo el campo.
-- Filtro que falló en el historial: se indica en la rueda del filtro.
+- Filtro que falló en la página de una foto del historial: se indica en la miniatura del filtro, con un icono de alerta en rojo.
 - Confirmación de una acción exitosa: se muestra un aviso breve, sin botones. No debe confundirse con la confirmación previa a una acción, que sí usa alerta (véase [Confirmaciones](#confirmaciones)).
 
 ## Comportamiento requerido

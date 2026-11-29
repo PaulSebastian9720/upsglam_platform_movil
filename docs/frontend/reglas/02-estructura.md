@@ -54,7 +54,7 @@ assets/  logo/ iconos/ iconos_aplicacion/ imagenes/filtros/ imagenes/login/ fuen
 | Publicar | `/publicar`, recibe la foto con su filtro desde Editar o Historial | publicar | No |
 | Perfil | `/perfil` | perfil | Sí |
 | Historial (pestaña) | Pestaña de `/perfil`, sin ruta propia | perfil | Sí |
-| Historial, lista o falló | `/perfil/historial/:id` | historial_detalle | No |
+| Página de la foto (filtros del historial y ficha técnica) | `/perfil/historial/:id`, con el id de cualquiera de los filtros de la foto | historial_detalle | No |
 | Configuración y actividad | `/configuracion` | configuracion | No |
 | Editar perfil | `/configuracion/perfil` | editar_perfil | No |
 | Mis publicaciones | `/configuracion/publicaciones` | mis_publicaciones | No |

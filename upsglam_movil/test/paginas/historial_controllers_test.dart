@@ -25,12 +25,28 @@ void main() {
       ]);
       final historial = HistorialController(procesamientos);
       final primera = await historial.pagina(null);
-      expect(primera.elementos, hasLength(15));
+      expect(primera.elementos, hasLength(10));
       expect(primera.hayMas, isTrue);
       final segunda = await historial.pagina(primera.siguienteCursor);
-      expect(segunda.elementos, hasLength(5));
+      expect(segunda.elementos, hasLength(10));
       expect(segunda.hayMas, isFalse);
-      expect(procesamientos.paginas, [null, '15']);
+      expect(procesamientos.paginas, [null, '10']);
+      historial.dispose();
+    });
+
+    test('agrupa por foto: un elemento con todos sus filtros', () async {
+      procesamientos.historialLista.addAll([
+        procesamientoLista('c', originalClave: 'o/1'),
+        procesamientoLista('b', originalClave: 'o/2'),
+        procesamientoLista('a', originalClave: 'o/1'),
+      ]);
+      final historial = HistorialController(procesamientos);
+      final pagina = await historial.pagina(null);
+      expect(pagina.elementos.map((f) => f.originalClave), ['o/1', 'o/2']);
+      expect(pagina.elementos.first.procesamientos.map((p) => p.id), [
+        'c',
+        'a',
+      ]);
       historial.dispose();
     });
 
@@ -49,6 +65,77 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       return detalle;
     }
+
+    test('carga la foto con todos sus filtros por el id de uno', () async {
+      procesamientos.historialLista.addAll([
+        procesamientoLista('b', originalClave: 'o/1', filtro: Filtro.media),
+        procesamientoLista('c', originalClave: 'o/2'),
+      ]);
+      final detalle = await abrir(
+        procesamientoLista('a', originalClave: 'o/1'),
+      );
+      expect(procesamientos.fotosPedidas, ['a']);
+      expect(detalle.procesamientos.map((p) => p.id), ['b', 'a']);
+      // Elige el filtro con el que se abrió.
+      expect(detalle.procesamiento!.id, 'a');
+      detalle.dispose();
+    });
+
+    test('elegir otro filtro no pide nada: ya está en memoria', () async {
+      procesamientos.historialLista.addAll([
+        procesamientoLista('b', originalClave: 'o/1', filtro: Filtro.media),
+        procesamientoLista('a', originalClave: 'o/1'),
+      ]);
+      final detalle = HistorialDetalleController(procesamientos, 'a');
+      await Future<void>.delayed(Duration.zero);
+      var avisos = 0;
+      detalle.addListener(() => avisos++);
+      detalle.seleccionar('b');
+      expect(detalle.procesamiento!.id, 'b');
+      expect(detalle.procesamiento!.filtro, Filtro.media);
+      expect(detalle.foto, 'http://servidor/r/b.jpg?firma=1');
+      detalle.seleccionar('a');
+      expect(detalle.procesamiento!.id, 'a');
+      expect(avisos, 2);
+      expect(procesamientos.fotosPedidas, ['a']);
+      detalle.dispose();
+    });
+
+    test('elegir un filtro deja de ver la original', () async {
+      procesamientos.historialLista.addAll([
+        procesamientoLista('b', originalClave: 'o/1'),
+        procesamientoLista('a', originalClave: 'o/1'),
+      ]);
+      final detalle = HistorialDetalleController(procesamientos, 'a');
+      await Future<void>.delayed(Duration.zero);
+      detalle.verOriginal();
+      expect(detalle.viendoOriginal, isTrue);
+      detalle.seleccionar('b');
+      expect(detalle.viendoOriginal, isFalse);
+      detalle.dispose();
+    });
+
+    test('cargar vuelve a pedir la foto, por ejemplo tras publicar', () async {
+      final detalle = await abrir(procesamientoLista('a'));
+      expect(detalle.procesamiento!.publicado, isFalse);
+      procesamientos.historialLista[0] = procesamientoLista(
+        'a',
+        publicacionId: 'pub-1',
+      );
+      await detalle.cargar();
+      expect(procesamientos.fotosPedidas, ['a', 'a']);
+      expect(detalle.procesamiento!.publicado, isTrue);
+      detalle.dispose();
+    });
+
+    test('si una recarga falla conserva lo que ya tenía', () async {
+      final detalle = await abrir(procesamientoLista('a'));
+      procesamientos.fallo = const FalloApi(estado: 500);
+      await detalle.cargar();
+      expect(detalle.fallo, isFalse);
+      expect(detalle.procesamiento!.id, 'a');
+      detalle.dispose();
+    });
 
     test('carga el procesamiento por su id', () async {
       final detalle = await abrir(procesamientoLista('a'));
@@ -122,6 +209,9 @@ void main() {
         expect(await detalle.reintentar(), ResultadoFiltro.aplicado);
         expect(procesamientos.reintentados, ['f']);
         expect(detalle.procesamiento!.id, 'n1');
+        // El grupo se vuelve a pedir: ahora incluye el filtro nuevo y el
+        // fallido, que sigue en el historial.
+        expect(detalle.procesamientos.map((p) => p.id), ['n1', 'f']);
         expect(detalle.lista, isTrue);
         expect(detalle.puedeReintentar, isFalse);
         detalle.dispose();

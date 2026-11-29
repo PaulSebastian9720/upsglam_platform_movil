@@ -36,8 +36,12 @@ const _ocupado = FalloApi(
 void main() {
   late ProcesamientosFalsos procesamientos;
 
-  Future<void> montar(WidgetTester tester, Widget app) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> montar(
+    WidgetTester tester,
+    Widget app, {
+    Size tam = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = tam;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(app);
@@ -739,8 +743,13 @@ void main() {
       ],
     );
 
-    Future<void> abrir(WidgetTester tester, Widget inicio) => montar(
+    Future<void> abrir(
+      WidgetTester tester,
+      Widget inicio, {
+      Size tam = const Size(390, 844),
+    }) => montar(
       tester,
+      tam: tam,
       MultiProvider(
         providers: [
           Provider<PerfilRepositorio>.value(value: PerfilesFalsos()),
@@ -762,30 +771,50 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('pide la primera página sin cursor y muestra el estado', (
-      tester,
-    ) async {
+    testWidgets('una fila por foto, con cuántos filtros lleva', (tester) async {
       procesamientos.historialLista.addAll([
-        procesamientoLista('a'),
-        procesamientoFallo('b', filtro: Filtro.sobel),
+        // Tres filtros de la misma foto y otra foto con uno solo.
+        procesamientoLista('a', originalClave: 'o/1', filtro: Filtro.ups),
+        procesamientoLista('b', originalClave: 'o/1', filtro: Filtro.media),
+        procesamientoFallo('c', originalClave: 'o/1', filtro: Filtro.sobel),
+        procesamientoLista('d', originalClave: 'o/2'),
       ]);
       await abrirHistorial(tester);
       expect(procesamientos.paginas, [null]);
-      expect(find.text('UPS'), findsOneWidget);
-      expect(find.text('Lista'), findsOneWidget);
-      expect(find.text('Sobel'), findsOneWidget);
-      expect(find.text('Falló'), findsOneWidget);
+      expect(find.text('3 filtros'), findsOneWidget);
+      expect(find.text('1 filtro'), findsOneWidget);
+      // Sin estado ni nombre del filtro en la lista.
+      expect(find.text('Lista'), findsNothing);
+      expect(find.text('Falló'), findsNothing);
+      expect(find.text('Sobel'), findsNothing);
+    });
+
+    testWidgets('los resultados se apilan en línea recta hasta cuatro', (
+      tester,
+    ) async {
+      procesamientos.historialLista.addAll([
+        for (var i = 0; i < 6; i++)
+          procesamientoLista('p$i', originalClave: 'o/1'),
+      ]);
+      await abrirHistorial(tester);
+      expect(find.text('6 filtros'), findsOneWidget);
+      // El original y cuatro resultados.
+      expect(find.byType(ImagenApp), findsNWidgets(5));
     });
 
     testWidgets('pide la siguiente página con el cursor al llegar al final', (
       tester,
     ) async {
-      procesamientos.historialLista.addAll(historial(20));
+      procesamientos.historialLista.addAll(historial(60));
       await abrirHistorial(tester);
-      expect(procesamientos.paginas, [null]);
-      await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
+      // Los cursores son opacos: cada página pide el que dejó la anterior.
+      expect(procesamientos.paginas.first, isNull);
+      final antes = procesamientos.paginas.length;
+      expect(procesamientos.paginas, isNot(contains('60')));
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -3000));
       await tester.pumpAndSettle();
-      expect(procesamientos.paginas, [null, '15']);
+      expect(procesamientos.paginas.length, greaterThan(antes));
+      expect(procesamientos.paginas[1], '10');
     });
 
     testWidgets('un historial vacío lo dice', (tester) async {
@@ -811,19 +840,388 @@ void main() {
     ) async {
       procesamientos.historialLista.add(procesamientoLista('a'));
       await abrirHistorial(tester);
-      await procesamientos.aplicar(ruta: 'x', filtro: Filtro.sobel);
+      expect(find.text('1 filtro'), findsOneWidget);
+      await procesamientos.aplicar(originalDe: 'a', filtro: Filtro.sobel);
       await tester.pumpAndSettle();
       expect(procesamientos.paginas, [null, null]);
-      expect(find.text('Sobel'), findsOneWidget);
+      expect(find.text('2 filtros'), findsOneWidget);
     });
 
-    testWidgets('tocar una fila abre el detalle', (tester) async {
-      procesamientos.historialLista.add(procesamientoLista('a'));
+    testWidgets('tocar una fila abre la foto en su filtro más reciente', (
+      tester,
+    ) async {
+      procesamientos.historialLista.addAll([
+        procesamientoLista('nuevo', originalClave: 'o/1'),
+        procesamientoLista('viejo', originalClave: 'o/1'),
+      ]);
       await abrirHistorial(tester);
-      await tester.tap(find.text('UPS'));
+      await tester.tap(find.text('2 filtros'));
       await tester.pumpAndSettle();
       expect(find.byType(HistorialDetallePage), findsOneWidget);
+      expect(procesamientos.fotosPedidas, ['nuevo']);
       expect(find.text('Guardar'), findsOneWidget);
+    });
+
+    group('foto y ficha técnica', () {
+      /// Una foto con tres filtros: Laplaciano · Fuerte (el más nuevo),
+      /// Media · Medio y UPS, todos con su ficha técnica.
+      void tresFiltros({int kernels = 2}) {
+        procesamientos.historialLista.addAll([
+          procesamientoLista(
+            'lap',
+            filtro: Filtro.laplaciano,
+            originalClave: 'o/1',
+            parametros: {'intensidad': 8},
+          ),
+          procesamientoLista(
+            'med',
+            filtro: Filtro.media,
+            originalClave: 'o/1',
+            parametros: {'nivel': 'medio'},
+          ),
+          procesamientoLista('ups', originalClave: 'o/1'),
+        ]);
+        for (final id in ['lap', 'med', 'ups']) {
+          procesamientos.metricasPorId[id] = metricasDeEjemplo(
+            kernels: kernels,
+          );
+        }
+      }
+
+      Future<void> abrirFoto(
+        WidgetTester tester,
+        String id, {
+        Size tam = const Size(390, 844),
+      }) => abrir(tester, HistorialDetallePage(id: id), tam: tam);
+
+      Future<void> deslizar(
+        WidgetTester tester, {
+        bool izquierda = true,
+      }) async {
+        await tester.drag(
+          find.byType(PageView),
+          Offset(izquierda ? -300 : 300, 0),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      bool esClave(Object? clave, String prefijo) =>
+          clave is ValueKey<String> && clave.value.startsWith(prefijo);
+
+      /// Recorre las vistas de la ficha de izquierda a derecha. En cada una
+      /// comprueba que todas las cajas están enteras dentro del área visible
+      /// y devuelve los textos y los títulos de las cajas de cada vista.
+      Future<List<({Set<String> textos, Set<String> cajas})>> recorrer(
+        WidgetTester tester,
+      ) async {
+        final cuantas = find
+            .byWidgetPredicate((w) => esClave(w.key, 'punto-'))
+            .evaluate()
+            .length;
+        final area = tester.getRect(find.byType(PageView));
+        final vistas = <({Set<String> textos, Set<String> cajas})>[];
+        for (var i = 0; i < cuantas; i++) {
+          final cajas = find.byWidgetPredicate((w) => esClave(w.key, 'caja:'));
+          for (final caja in cajas.evaluate()) {
+            final r = tester.getRect(find.byWidget(caja.widget));
+            final titulo = (caja.widget.key! as ValueKey<String>).value;
+            expect(r.top, greaterThanOrEqualTo(area.top), reason: titulo);
+            // El borde de abajo de la vista queda libre para los puntos.
+            expect(
+              r.bottom,
+              lessThanOrEqualTo(area.bottom - AppConsola.margenAbajo + 0.01),
+              reason: '$titulo, vista ${i + 1} de $cuantas',
+            );
+          }
+          vistas.add((
+            textos: {
+              for (final t in tester.widgetList<Text>(
+                find.descendant(
+                  of: find.byType(PageView),
+                  matching: find.byType(Text),
+                ),
+              ))
+                if (t.data != null) t.data!,
+            },
+            cajas: {
+              for (final c in cajas.evaluate())
+                (c.widget.key! as ValueKey<String>).value.substring(5),
+            },
+          ));
+          if (i < cuantas - 1) await deslizar(tester);
+        }
+        return vistas;
+      }
+
+      testWidgets('el título es el filtro y debajo, su variante', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'lap');
+        // Título y miniatura.
+        expect(find.text('Laplaciano'), findsNWidgets(2));
+        expect(find.text('Fuerte'), findsNWidgets(2));
+        expect(find.text('Medio'), findsOneWidget);
+        expect(procesamientos.fotosPedidas, ['lap']);
+      });
+
+      testWidgets('UPS no tiene variante', (tester) async {
+        tresFiltros();
+        await abrirFoto(tester, 'ups');
+        expect(find.text('UPS'), findsNWidgets(2));
+        expect(find.text('Fuerte'), findsOneWidget); // la miniatura de Lap
+      });
+
+      testWidgets('las miniaturas cambian de filtro sin pedir nada', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'lap');
+        await tester.tap(find.text('Media'));
+        await tester.pumpAndSettle();
+        // Título y miniatura de Media; Laplaciano solo en su miniatura.
+        expect(find.text('Media'), findsNWidgets(2));
+        expect(find.text('Laplaciano'), findsOneWidget);
+        await tester.tap(find.text('Laplaciano'));
+        await tester.pumpAndSettle();
+        expect(find.text('Laplaciano'), findsNWidgets(2));
+        // La foto y las fichas se pidieron una sola vez.
+        expect(procesamientos.fotosPedidas, ['lap']);
+      });
+
+      testWidgets('dos variantes del mismo filtro son dos miniaturas', (
+        tester,
+      ) async {
+        procesamientos.historialLista.addAll([
+          procesamientoLista(
+            'a',
+            filtro: Filtro.laplaciano,
+            originalClave: 'o/1',
+            parametros: {'intensidad': 4},
+          ),
+          procesamientoLista(
+            'b',
+            filtro: Filtro.laplaciano,
+            originalClave: 'o/1',
+            parametros: {'intensidad': 8},
+          ),
+        ]);
+        await abrirFoto(tester, 'b');
+        expect(find.text('Bajo'), findsOneWidget);
+        expect(find.text('Fuerte'), findsNWidgets(2)); // título y miniatura
+        expect(find.text('Laplaciano'), findsNWidgets(3));
+      });
+
+      testWidgets('las vistas se deslizan con límite y sus puntos las siguen', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'lap');
+        Color punto(int i) => tester
+            .widget<ColoredBox>(
+              find.descendant(
+                of: find.byKey(ValueKey('punto-$i')),
+                matching: find.byType(ColoredBox),
+              ),
+            )
+            .color;
+        final puntos = find
+            .byWidgetPredicate((w) => esClave(w.key, 'punto-'))
+            .evaluate()
+            .length;
+        // La foto y varias vistas de ficha, según el alto que tienen.
+        expect(puntos, greaterThan(2));
+        expect(punto(0), AppConsola.destaque);
+        expect(punto(1), isNot(AppConsola.destaque));
+
+        // En la primera no hay nada antes: no vuelve al final.
+        await deslizar(tester, izquierda: false);
+        expect(punto(0), AppConsola.destaque);
+        expect(find.text('FICHA TÉCNICA · LAPLACIANO'), findsNothing);
+
+        await deslizar(tester);
+        expect(find.text('FICHA TÉCNICA · LAPLACIANO'), findsOneWidget);
+        expect(find.text('1/${puntos - 1} · GPU'), findsOneWidget);
+        expect(punto(1), AppConsola.destaque);
+
+        for (var i = 2; i < puntos; i++) {
+          await deslizar(tester);
+        }
+        expect(find.textContaining('· TIEMPOS'), findsOneWidget);
+        expect(punto(puntos - 1), AppConsola.destaque);
+
+        // En la última no hay nada después: no vuelve al inicio.
+        await deslizar(tester);
+        expect(find.textContaining('· TIEMPOS'), findsOneWidget);
+        expect(punto(puntos - 1), AppConsola.destaque);
+        expect(punto(0), isNot(AppConsola.destaque));
+      });
+
+      testWidgets(
+        'la ficha reúne los datos de la foto, el reparto y los kernels',
+        (tester) async {
+          tresFiltros();
+          await abrirFoto(tester, 'lap');
+          await deslizar(tester);
+          final vistas = await recorrer(tester);
+          final textos = {for (final v in vistas) ...v.textos};
+          for (final texto in [
+            'LA FOTO',
+            'PARÁMETROS',
+            'REPARTO',
+            'KERNELS · 2',
+            '1170 × 576 px',
+            '673\u00A0920',
+            'LISTA',
+            'e0e028d9…',
+            'Nivel',
+            'intensidad',
+            '8,0',
+            '16 × 16 · 256 hilos',
+            '74 × 36 · 2\u00A0664 bloques',
+            '681\u00A0984',
+            '8\u00A0064',
+            '1\u00A0363\u00A0968',
+            'convolucion_gris',
+            'sobel',
+            '0,30',
+            '0,65',
+            '0,95 ms',
+          ]) {
+            expect(textos, contains(texto), reason: texto);
+          }
+          // Los kernels van enteros en una vista: con su título y su total.
+          final kernels = vistas.firstWhere(
+            (v) => v.cajas.contains('KERNELS · 2'),
+          );
+          expect(kernels.textos, containsAll(['sobel', 'Total kernels']));
+        },
+      );
+
+      testWidgets('la ficha reúne los tiempos de GPU, servicio y API', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'lap');
+        final vistas = await recorrer(tester);
+        final textos = {for (final v in vistas) ...v.textos};
+        for (final texto in [
+          'GPU · 12,99 ms',
+          'Host → Device',
+          'Device → Host',
+          'Kernels',
+          'CPU del filtro',
+          '8,07 ms', // 12,99 − 0,95 − 0,98 − 2,99
+          'SERVICIO · 57,23 ms',
+          'Decodificación',
+          '39,85 ms',
+          'Cola',
+          'Codificación',
+          '4,00 ms',
+          'TOTAL API · 2\u00A0451,88 ms',
+          'Servicio de filtros',
+          'Storage, base y red',
+          '2\u00A0394,65 ms', // 2451,88 − 57,23
+        ]) {
+          expect(textos, contains(texto), reason: texto);
+        }
+      });
+
+      for (final tam in const [Size(390, 844), Size(360, 640)]) {
+        for (final kernels in const [2, 4]) {
+          testWidgets(
+            'ninguna caja de la ficha queda cortada '
+            '(${tam.width.toInt()}×${tam.height.toInt()}, $kernels kernels)',
+            (tester) async {
+              tresFiltros(kernels: kernels);
+              await abrirFoto(tester, 'lap', tam: tam);
+              final vistas = await recorrer(tester);
+              // Cada caja aparece en una sola vista, entera.
+              final cajas = [for (final v in vistas) ...v.cajas];
+              expect(cajas.toSet(), hasLength(cajas.length));
+              expect(
+                cajas.toSet(),
+                containsAll([
+                  'LA FOTO',
+                  'PARÁMETROS',
+                  'REPARTO',
+                  'KERNELS · $kernels',
+                  'GPU · 12,99 ms',
+                  'SERVICIO · 57,23 ms',
+                  'TOTAL API · 2\u00A0451,88 ms',
+                ]),
+              );
+              // Las cajas de GPU van antes que las de tiempos.
+              final iKernels = vistas.indexWhere(
+                (v) => v.cajas.contains('KERNELS · $kernels'),
+              );
+              final iGpu = vistas.indexWhere(
+                (v) => v.cajas.contains('GPU · 12,99 ms'),
+              );
+              expect(iKernels, lessThan(iGpu));
+              // Los kernels no se parten: sus filas están en su caja.
+              final filas = {
+                'convolucion_gris',
+                'sobel',
+                if (kernels > 2) ...['colorear_ups', 'mezcla_final'],
+              };
+              expect(vistas[iKernels].textos, containsAll(filas));
+            },
+          );
+        }
+      }
+
+      testWidgets('UPS dice que no tiene parámetros', (tester) async {
+        tresFiltros();
+        await abrirFoto(tester, 'ups');
+        await deslizar(tester);
+        expect(find.text('Sin parámetros'), findsOneWidget);
+      });
+
+      testWidgets('un filtro sin cifras tiene una sola ficha', (tester) async {
+        procesamientos.historialLista.add(procesamientoFallo('f'));
+        procesamientos.metricasPorId['f'] = metricasSinCifras();
+        await abrirFoto(tester, 'f');
+        expect(find.byKey(const ValueKey('punto-1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('punto-2')), findsNothing);
+        await deslizar(tester);
+        expect(find.text('FICHA TÉCNICA · MEDIA'), findsOneWidget);
+        expect(find.text('FALLÓ'), findsOneWidget);
+        expect(find.textContaining('1/2'), findsNothing);
+        expect(find.text('REPARTO'), findsNothing);
+        expect(find.text('—'), findsNWidgets(3)); // tamaño, píxeles, solicitud
+      });
+
+      testWidgets('con variante en el filtro y la ficha 1/2 lleva el nivel', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'med');
+        await deslizar(tester);
+        expect(find.text('FICHA TÉCNICA · MEDIA'), findsOneWidget);
+        expect(find.text('nivel'), findsOneWidget);
+        expect(find.text('medio'), findsOneWidget);
+      });
+
+      testWidgets('Original muestra la foto sin filtro y se vuelve al filtro', (
+        tester,
+      ) async {
+        tresFiltros();
+        await abrirFoto(tester, 'lap');
+        ImagenApp foto() => tester.widget<ImagenApp>(
+          find.descendant(
+            of: find.byType(PageView),
+            matching: find.byType(ImagenApp),
+          ),
+        );
+        expect(foto().ruta, contains('/r/lap'));
+        await tester.tap(find.text('Original'));
+        await tester.pumpAndSettle();
+        expect(foto().ruta, contains('/o/o/1'));
+        await tester.tap(find.text('Laplaciano').last);
+        await tester.pumpAndSettle();
+        expect(foto().ruta, contains('/r/lap'));
+      });
     });
 
     group('detalle', () {

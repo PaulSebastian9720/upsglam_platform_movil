@@ -27,6 +27,7 @@ Valores de la paleta oscura:
 - El azul `#013871` no se usa en botones sobre el fondo oscuro, porque su contraste es de 1,6:1.
 - Cada pantalla tiene un solo elemento amarillo de acción, además del botón del menú.
 - Los estados se indican con texto o icono, no solo con color.
+- La ficha técnica de la página de una foto es una consola oscura en los dos temas, con su propia clase `AppConsola` en `app_theme.dart`: fondo `#0B0C0F` con líneas de barrido, borde azul `#013871`, etiquetas en el azul claro de la paleta, valores en el texto principal, destacados en amarillo y barras de bloques en `campo`; lo calculado y no medido va en `linea`.
 
 ## Tipografía
 Los títulos usan Bricolage Grotesque 800 y el resto del texto, Figtree 400 y 600. Las fuentes se incluyen en la aplicación (`assets/fuentes`) para que funcionen sin conexión.
@@ -37,7 +38,7 @@ Los títulos usan Bricolage Grotesque 800 y el resto del texto, Figtree 400 y 60
 | Figtree | Figtree-Regular.ttf | 400 |
 | Figtree | Figtree-SemiBold.ttf | 600 |
 
-Son archivos de peso fijo, por lo que basta con `FontWeight`. Contienen solo caracteres latinos; el resto se muestra con la fuente del sistema. Para usar otro peso, primero se genera el archivo y se registra en esta tabla.
+La ficha técnica usa además la fuente monoespaciada del sistema (`monospace`), sin archivo propio. Son archivos de peso fijo, por lo que basta con `FontWeight`. Contienen solo caracteres latinos; el resto se muestra con la fuente del sistema. Para usar otro peso, primero se genera el archivo y se registra en esta tabla.
 
 | Estilo del tema | Letra | Tamaño / línea | Uso |
 |---|---|---|---|

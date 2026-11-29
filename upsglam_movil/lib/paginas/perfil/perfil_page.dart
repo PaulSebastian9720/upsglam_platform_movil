@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/cabecera_perfil.dart';
-import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/modelos/foto_historial.dart';
 import 'package:upsglam_movil/componentes/cuadricula_publicaciones.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
 import 'package:upsglam_movil/componentes/lista_paginada.dart';
@@ -181,11 +181,11 @@ class _PerfilVistaState extends State<_PerfilVista>
     final historial = context.read<HistorialController>();
     return [
       const SliverToBoxAdapter(child: SizedBox(height: AppEspacio.s)),
-      ListaPaginada<Procesamiento>(
+      ListaPaginada<FotoHistorial>(
         enSliver: true,
         control: historial.control,
         cargarPagina: historial.pagina,
-        id: (p) => p.id,
+        id: (f) => f.originalClave,
         cargando: (_) => Column(
           children: [for (var i = 0; i < 4; i++) const FilaHistorialCargando()],
         ),
@@ -197,9 +197,11 @@ class _PerfilVistaState extends State<_PerfilVista>
           accion: 'Reintentar',
           alPulsar: reintentar,
         ),
-        construir: (context, p) => FilaHistorial(
-          procesamiento: p,
-          alPulsar: () => _abrirDetalle(Rutas.historialDetalle(p.id)),
+        construir: (context, f) => FilaHistorial(
+          foto: f,
+          // La página de la foto abre en el filtro más reciente.
+          alPulsar: () =>
+              _abrirDetalle(Rutas.historialDetalle(f.procesamientos.first.id)),
         ),
       ),
     ];

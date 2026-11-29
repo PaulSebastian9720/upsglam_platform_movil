@@ -15,7 +15,7 @@ Un elemento se convierte en componente cuando se usa en dos o más páginas. Si 
 | ZoomEnSitio | Zoom con dos dedos sobre la misma foto de una publicación | foto |
 | AvatarUsuario | Foto de perfil | imagen, tamaño |
 | TarjetaPublicacion | Publicación en Inicio y Ver publicación | publicación, acciones |
-| RuedaFiltro | Filtros en editar e historial | filtro, seleccionada, cargando, bloqueada, falló |
+| RuedaFiltro | Filtros en Editar | filtro, seleccionada, cargando, bloqueada, falló |
 | ListaPaginada | Toda lista con páginas por cursor ([08](08-datos-y-cache.md#paginación)); también como sliver dentro de un `CustomScrollView` y con un control para volver a pedirla desde el principio | función que pide una página, id del elemento, widgets de fila, de carga, de lista vacía y de fallo |
 | HojaApp (no implementado) | Hojas inferiores; por ahora los comentarios usan una hoja propia | título, contenido |
 | EncabezadoPagina | Flecha y título | título, acción |

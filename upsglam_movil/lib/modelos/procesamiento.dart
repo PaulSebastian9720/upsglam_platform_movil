@@ -1,4 +1,6 @@
 import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/metricas_gpu.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 
 enum EstadoProcesamiento {
   aplicando,
@@ -27,6 +29,7 @@ class Procesamiento {
     this.resultadoClave,
     this.error,
     this.publicacionId,
+    this.metricas,
   });
 
   final String id;
@@ -59,6 +62,30 @@ class Procesamiento {
   final String? publicacionId;
 
   bool get publicado => publicacionId != null;
+
+  /// Ficha técnica de GPU. Solo la entrega `GET /procesamientos/{id}/foto`.
+  final MetricasGpu? metricas;
+
+  /// La variante que se aplicó (Medio, Fuerte...), o nula si el filtro no
+  /// tiene niveles o el valor no es uno de ellos.
+  NivelFiltro? get nivel => NivelFiltro.deParametros(filtro, parametros);
+
+  /// Copia con el original de la foto, que las listas agrupadas por foto
+  /// entregan una sola vez y no en cada procesamiento.
+  Procesamiento conOriginal({String? original, String? clave}) => Procesamiento(
+    id: id,
+    filtro: filtro,
+    estado: estado,
+    creado: creado,
+    parametros: parametros,
+    original: original,
+    originalClave: clave,
+    resultado: resultado,
+    resultadoClave: resultadoClave,
+    error: error,
+    publicacionId: publicacionId,
+    metricas: metricas,
+  );
 
   /// Lee el esquema `procesamiento` de la API. Lanza [FormatException] si
   /// falta un dato obligatorio o trae un filtro o un estado desconocidos.
@@ -96,6 +123,9 @@ class Procesamiento {
       resultadoClave: texto('resultadoClave'),
       error: texto('error'),
       publicacionId: texto('publicacionId'),
+      metricas: datos['metricas'] == null
+          ? null
+          : MetricasGpu.deJson(datos['metricas']),
     );
   }
 }
