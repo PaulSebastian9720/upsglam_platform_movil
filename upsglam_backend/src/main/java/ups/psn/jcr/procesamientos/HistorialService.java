@@ -1,5 +1,6 @@
 package ups.psn.jcr.procesamientos;
 
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +24,11 @@ import ups.psn.jcr.comun.Identificadores;
 import ups.psn.jcr.comun.Pagina;
 import ups.psn.jcr.comun.Paginacion;
 import ups.psn.jcr.integracion.ClienteStorage;
+import ups.psn.jcr.procesamientos.dto.FotoRespuesta;
 import ups.psn.jcr.procesamientos.dto.KernelRespuesta;
+import ups.psn.jcr.procesamientos.dto.MetricasProcesamientoRespuesta;
 import ups.psn.jcr.procesamientos.dto.MetricasRespuesta;
+import ups.psn.jcr.procesamientos.dto.ProcesamientoDeFotoRespuesta;
 import ups.psn.jcr.procesamientos.dto.ProcesamientoRespuesta;
 
 /**
@@ -36,6 +41,9 @@ public class HistorialService {
 
 	/** Elementos de una página del historial cuando la aplicación no indica el límite. */
 	public static final int LIMITE_POR_DEFECTO = 15;
+
+	/** Fotos por página de {@code GET /historial/fotos} cuando la aplicación no indica el límite. */
+	public static final int LIMITE_FOTOS_POR_DEFECTO = 10;
 
 	/** Firmas de URL simultáneas dentro de una misma página, para no saturar a Storage. */
 	private static final int FIRMAS_SIMULTANEAS = 8;
@@ -77,6 +85,61 @@ public class HistorialService {
 								.collectList()
 								.map(elementos -> new Pagina<>(elementos, pagina.siguienteCursor(), pagina.hayMas()));
 					});
+		});
+	}
+
+	/**
+	 * Una página del historial agrupado por foto: cada foto con todos sus procesamientos, de la que
+	 * tiene el procesamiento más reciente a la más antigua. La página se recorta por fotos, de modo
+	 * que ninguna se reparte entre dos páginas ni se repite.
+	 *
+	 * @param limite texto del parámetro {@code limite}, o {@code null}
+	 * @param cursor texto del parámetro {@code cursor}, o {@code null} para la primera página
+	 * @throws ErrorApi 422 {@code campo_invalido} si el límite o el cursor no son válidos
+	 */
+	public Mono<Pagina<FotoRespuesta>> fotos(UUID actor, String limite, String cursor) {
+		return Mono.defer(() -> {
+			int cantidad = Paginacion.limite(limite, LIMITE_FOTOS_POR_DEFECTO);
+			Cursor posicion = Paginacion.cursor(cursor);
+			// Se piden las fotos de una más que el límite para saber si quedan más sin otra consulta.
+			return repositorio.listarFotos(actor, posicion, cantidad + 1)
+					.collectList()
+					.flatMap(filas -> {
+						Pagina<GrupoDeFoto> pagina = Pagina.de(agrupar(filas), cantidad,
+								grupo -> new Cursor(grupo.creado(), grupo.id()));
+						return aFotos(pagina.elementos(), Map.of())
+								.map(fotos -> new Pagina<>(fotos, pagina.siguienteCursor(), pagina.hayMas()));
+					});
+		});
+	}
+
+	/**
+	 * La foto de un procesamiento del usuario con todos sus procesamientos y la ficha técnica de GPU
+	 * de cada uno, de modo que no hacen falta consultas por filtro.
+	 *
+	 * @throws ErrorApi 404 {@code no_encontrado} si el procesamiento no existe o es ajeno
+	 */
+	public Mono<FotoRespuesta> foto(UUID actor, String id) {
+		return Mono.defer(() -> {
+			UUID procesamiento = Identificadores.recurso(id);
+			return repositorio.fichasDeFoto(procesamiento, actor)
+					.collectList()
+					.filter(fichas -> !fichas.isEmpty())
+					.switchIfEmpty(Mono.error(this::noEncontrado))
+					.flatMap(fichas -> repositorio.kernelsDeFoto(procesamiento, actor)
+							.collectList()
+							.flatMap(kernels -> {
+								Map<UUID, List<KernelRespuesta>> porProcesamiento = kernels.stream()
+										.collect(Collectors.groupingBy(FilaKernelDe::procesamiento, LinkedHashMap::new,
+												Collectors.mapping(k -> aKernel(k.kernel()), Collectors.toList())));
+								Map<UUID, MetricasProcesamientoRespuesta> metricas = new LinkedHashMap<>();
+								fichas.forEach(ficha -> metricas.put(ficha.fila().id(), aMetricasDeFoto(ficha.metricas(),
+										porProcesamiento.getOrDefault(ficha.fila().id(), List.of()))));
+								GrupoDeFoto grupo = new GrupoDeFoto(fichas.get(0).fila().originalClave(),
+										fichas.get(0).fila().creado(), fichas.get(0).fila().id(),
+										fichas.stream().map(FilaFicha::fila).toList());
+								return aFotos(List.of(grupo), metricas).map(fotos -> fotos.get(0));
+							}));
 		});
 	}
 
@@ -155,6 +218,78 @@ public class HistorialService {
 				});
 	}
 
+	// Fotos --------------------------------------------------------------------------------------
+
+	/** Procesamientos de una foto, con la posición de la foto en la lista. */
+	private record GrupoDeFoto(String originalClave, Instant creado, UUID id, List<FilaProcesamiento> filas) {
+	}
+
+	/** Archivo que se firma; {@code tolerante} deja la URL en {@code null} si Storage falla. */
+	private record Firma(String bucket, String clave, boolean tolerante) {
+	}
+
+	/** Reúne las filas de cada foto, conservando el orden en que llegan. */
+	private static List<GrupoDeFoto> agrupar(List<FilaDeFoto> filas) {
+		Map<String, List<FilaProcesamiento>> porFoto = new LinkedHashMap<>();
+		Map<String, FilaDeFoto> posiciones = new LinkedHashMap<>();
+		for (FilaDeFoto fila : filas) {
+			String clave = fila.fila().originalClave();
+			porFoto.computeIfAbsent(clave, k -> new ArrayList<>()).add(fila.fila());
+			posiciones.putIfAbsent(clave, fila);
+		}
+		List<GrupoDeFoto> grupos = new ArrayList<>();
+		porFoto.forEach((clave, procesamientos) -> {
+			FilaDeFoto posicion = posiciones.get(clave);
+			grupos.add(new GrupoDeFoto(clave, posicion.grupoCreado(), posicion.grupoId(), procesamientos));
+		});
+		return grupos;
+	}
+
+	/**
+	 * Arma las fotos y firma de una vez todos los archivos de la página, con pocas firmas
+	 * simultáneas. El original de una foto sin ningún procesamiento en {@code lista} puede no haberse
+	 * subido: su URL queda en {@code null} en lugar de hacer fallar la página.
+	 *
+	 * @param metricas ficha de cada procesamiento por su id; vacío si la respuesta no la incluye
+	 */
+	private Mono<List<FotoRespuesta>> aFotos(List<GrupoDeFoto> grupos, Map<UUID, MetricasProcesamientoRespuesta> metricas) {
+		Map<String, Firma> firmas = new LinkedHashMap<>();
+		for (GrupoDeFoto grupo : grupos) {
+			boolean conResultado = grupo.filas().stream()
+					.anyMatch(fila -> ProcesamientosService.ESTADO_LISTA.equals(fila.estado()));
+			firmas.put(grupo.originalClave(),
+					new Firma(ProcesamientosService.BUCKET_ORIGINALES, grupo.originalClave(), !conResultado));
+			grupo.filas().stream()
+					.filter(fila -> ProcesamientosService.ESTADO_LISTA.equals(fila.estado()))
+					.forEach(fila -> firmas.put(fila.resultadoClave(),
+							new Firma(ProcesamientosService.BUCKET_RESULTADOS, fila.resultadoClave(), false)));
+		}
+		return Flux.fromIterable(firmas.values())
+				.flatMap(firma -> firmar(firma.bucket(), firma.clave(), firma.tolerante())
+						.map(url -> Map.entry(firma.clave(), url)), FIRMAS_SIMULTANEAS)
+				.collectMap(Map.Entry::getKey, Map.Entry::getValue)
+				.map(urls -> grupos.stream()
+						.map(grupo -> new FotoRespuesta(grupo.originalClave(), urls.get(grupo.originalClave()).orElse(null),
+								grupo.creado().truncatedTo(ChronoUnit.SECONDS),
+								grupo.filas().stream()
+										.map(fila -> aProcesamientoDeFoto(fila, urls, metricas.get(fila.id())))
+										.toList()))
+						.toList());
+	}
+
+	private ProcesamientoDeFotoRespuesta aProcesamientoDeFoto(FilaProcesamiento fila,
+			Map<String, Optional<String>> urls, MetricasProcesamientoRespuesta metricas) {
+		boolean lista = ProcesamientosService.ESTADO_LISTA.equals(fila.estado());
+		return new ProcesamientoDeFotoRespuesta(fila.id().toString(), fila.filtro(), objeto(fila.parametros()),
+				fila.estado(), lista ? urls.get(fila.resultadoClave()).orElse(null) : null,
+				lista ? fila.resultadoClave() : null, idPublicacion(fila), fila.creado().truncatedTo(ChronoUnit.SECONDS),
+				ESTADO_FALLO.equals(fila.estado()) ? fila.errorCodigo() : null, metricas);
+	}
+
+	private static String idPublicacion(FilaProcesamiento fila) {
+		return fila.publicacionId() == null ? null : fila.publicacionId().toString();
+	}
+
 	// Respuestas ---------------------------------------------------------------------------------
 
 	/**
@@ -172,7 +307,7 @@ public class HistorialService {
 				.map(urls -> new ProcesamientoRespuesta(fila.id().toString(), fila.filtro(), objeto(fila.parametros()),
 						fila.estado(), urls.getT1().orElse(null), fila.originalClave(),
 						urls.getT2().orElse(null), lista ? fila.resultadoClave() : null,
-						fila.creado().truncatedTo(ChronoUnit.SECONDS),
+						fila.creado().truncatedTo(ChronoUnit.SECONDS), idPublicacion(fila),
 						ESTADO_FALLO.equals(fila.estado()) ? fila.errorCodigo() : null));
 	}
 
@@ -203,6 +338,12 @@ public class HistorialService {
 				fila.ancho(), fila.alto(), fila.hilosLanzados(), fila.msKernel(), fila.msCpuGpu(), fila.msGpuCpu(),
 				fila.msTotalServicio(), fila.msTotalApi(),
 				fila.tiemposServicio() == null ? null : objeto(fila.tiemposServicio()), kernels);
+	}
+
+	private MetricasProcesamientoRespuesta aMetricasDeFoto(FilaMetricas fila, List<KernelRespuesta> kernels) {
+		return new MetricasProcesamientoRespuesta(fila.gpuSolicitudId(), fila.ancho(), fila.alto(),
+				fila.hilosLanzados(), fila.msKernel(), fila.msCpuGpu(), fila.msGpuCpu(), fila.msTotalServicio(),
+				fila.msTotalApi(), fila.tiemposServicio() == null ? null : objeto(fila.tiemposServicio()), kernels);
 	}
 
 	private ErrorApi enCurso() {

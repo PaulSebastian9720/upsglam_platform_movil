@@ -28,7 +28,20 @@ public class ProcesamientosRepository {
 
 	private static final String COLUMNAS = """
 			p.id, p.filtro, cast(p.parametros as text) as parametros, cast(p.estado as text) as estado,
-			       p.original_clave, p.resultado_clave, p.error_codigo, p.creado""";
+			       p.original_clave, p.resultado_clave, p.error_codigo, p.creado,
+			       (select pu.id from public.publicaciones pu where pu.procesamiento_id = p.id) as publicacion_id""";
+
+	/** Las columnas de {@link FilaMetricas} que se leen junto con {@link #COLUMNAS}. */
+	private static final String COLUMNAS_METRICAS = """
+			p.gpu_solicitud_id, p.ancho, p.alto,
+			       m.hilos_lanzados, m.ms_kernel, m.ms_cpu_gpu, m.ms_gpu_cpu, m.ms_total_servicio,
+			       m.ms_total_api, cast(m.tiempos_servicio as text) as tiempos_servicio""";
+
+	/** Consulta de los procesamientos de la foto del procesamiento {@code :id}, si es del usuario. */
+	private static final String GRUPO_DE_UN_PROCESAMIENTO = """
+			p.usuario_id = :usuario
+			   and p.original_clave = (select o.original_clave from public.procesamientos o
+			                            where o.id = :id and o.usuario_id = :usuario)""";
 
 	private final DatabaseClient baseDeDatos;
 	private final TransactionalOperator transaccion;
@@ -316,13 +329,7 @@ public class ProcesamientosRepository {
 				""")
 				.bind("id", id)
 				.bind("usuario", usuario)
-				.map(fila -> new FilaMetricas(fila.get("id", UUID.class), fila.get("gpu_solicitud_id", String.class),
-						fila.get("filtro", String.class), fila.get("estado", String.class),
-						fila.get("ancho", Integer.class), fila.get("alto", Integer.class),
-						fila.get("hilos_lanzados", Long.class), fila.get("ms_kernel", Double.class),
-						fila.get("ms_cpu_gpu", Double.class), fila.get("ms_gpu_cpu", Double.class),
-						fila.get("ms_total_servicio", Double.class), fila.get("ms_total_api", Double.class),
-						fila.get("tiempos_servicio", String.class)))
+				.map(ProcesamientosRepository::aFilaMetricas)
 				.one();
 	}
 
@@ -337,10 +344,83 @@ public class ProcesamientosRepository {
 				""")
 				.bind("id", id)
 				.bind("usuario", usuario)
-				.map(fila -> new FilaKernel(fila.get("orden", Short.class), fila.get("kernel", String.class),
-						fila.get("bloque_x", Integer.class), fila.get("bloque_y", Integer.class),
-						fila.get("grid_x", Integer.class), fila.get("grid_y", Integer.class),
-						fila.get("hilos", Long.class), fila.get("ms", Double.class)))
+				.map(ProcesamientosRepository::aFilaKernel)
+				.all();
+	}
+
+	/**
+	 * Procesamientos del usuario agrupados por foto, la que comparten en {@code original_clave}. Las
+	 * fotos van de la más reciente a la más antigua según su procesamiento más nuevo, con el id de
+	 * ese procesamiento como desempate, a partir de la posición del cursor (exclusiva) si se indica.
+	 * Cada foto llega completa: la página se recorta por fotos y nunca parte una. Dentro de cada foto
+	 * los procesamientos van del más nuevo al más antiguo.
+	 *
+	 * @param cantidad fotos que se piden; quien llama pide una más que el límite para saber si quedan más
+	 */
+	Flux<FilaDeFoto> listarFotos(UUID usuario, Cursor cursor, int cantidad) {
+		String desdeElCursor = cursor == null ? ""
+				: " where (g.creado, g.id) < (cast(:fecha as timestamptz), cast(:cursorId as uuid))";
+		DatabaseClient.GenericExecuteSpec consulta = baseDeDatos.sql("""
+				with grupos as (
+				  select distinct on (u.original_clave) u.original_clave, u.creado, u.id
+				    from public.procesamientos u
+				   where u.usuario_id = :usuario
+				   order by u.original_clave, u.creado desc, u.id desc
+				), pagina as (
+				  select g.original_clave, g.creado, g.id from grupos g""" + desdeElCursor + """
+
+				   order by g.creado desc, g.id desc
+				   limit :cantidad
+				)
+				select\s""" + COLUMNAS + """
+				, pagina.creado as grupo_creado, pagina.id as grupo_id
+				  from pagina
+				  join public.procesamientos p on p.usuario_id = :usuario and p.original_clave = pagina.original_clave
+				 order by pagina.creado desc, pagina.id desc, p.creado desc, p.id desc
+				""")
+				.bind("usuario", usuario)
+				.bind("cantidad", cantidad);
+		if (cursor != null) {
+			consulta = consulta
+					.bind("fecha", cursor.fecha().atOffset(ZoneOffset.UTC))
+					.bind("cursorId", cursor.id());
+		}
+		return consulta.map(fila -> new FilaDeFoto(aFila(fila), fila.get("grupo_creado", OffsetDateTime.class).toInstant(),
+				fila.get("grupo_id", UUID.class))).all();
+	}
+
+	/**
+	 * Todos los procesamientos de la foto del procesamiento {@code id}, con sus métricas, del más
+	 * nuevo al más antiguo; vacío si el procesamiento no existe o es ajeno.
+	 */
+	Flux<FilaFicha> fichasDeFoto(UUID id, UUID usuario) {
+		return baseDeDatos.sql("select " + COLUMNAS + ", " + COLUMNAS_METRICAS + """
+
+				  from public.procesamientos p
+				  left join public.metricas_gpu m on m.procesamiento_id = p.id
+				 where\s""" + GRUPO_DE_UN_PROCESAMIENTO + """
+
+				 order by p.creado desc, p.id desc
+				""")
+				.bind("id", id)
+				.bind("usuario", usuario)
+				.map(fila -> new FilaFicha(aFila(fila), aFilaMetricas(fila)))
+				.all();
+	}
+
+	/** Kernels de todos los procesamientos de la foto del procesamiento {@code id}, por orden de lanzamiento. */
+	Flux<FilaKernelDe> kernelsDeFoto(UUID id, UUID usuario) {
+		return baseDeDatos.sql("""
+				select k.procesamiento_id, k.orden, k.kernel, k.bloque_x, k.bloque_y, k.grid_x, k.grid_y, k.hilos, k.ms
+				  from public.kernels_lanzados k
+				  join public.procesamientos p on p.id = k.procesamiento_id
+				 where\s""" + GRUPO_DE_UN_PROCESAMIENTO + """
+
+				 order by k.procesamiento_id, k.orden
+				""")
+				.bind("id", id)
+				.bind("usuario", usuario)
+				.map(fila -> new FilaKernelDe(fila.get("procesamiento_id", UUID.class), aFilaKernel(fila)))
 				.all();
 	}
 
@@ -401,6 +481,24 @@ public class ProcesamientosRepository {
 		return new FilaProcesamiento(fila.get("id", UUID.class), fila.get("filtro", String.class),
 				fila.get("parametros", String.class), fila.get("estado", String.class),
 				fila.get("original_clave", String.class), fila.get("resultado_clave", String.class),
-				fila.get("error_codigo", String.class), fila.get("creado", OffsetDateTime.class).toInstant());
+				fila.get("error_codigo", String.class), fila.get("creado", OffsetDateTime.class).toInstant(),
+				fila.get("publicacion_id", UUID.class));
+	}
+
+	private static FilaMetricas aFilaMetricas(Readable fila) {
+		return new FilaMetricas(fila.get("id", UUID.class), fila.get("gpu_solicitud_id", String.class),
+				fila.get("filtro", String.class), fila.get("estado", String.class),
+				fila.get("ancho", Integer.class), fila.get("alto", Integer.class),
+				fila.get("hilos_lanzados", Long.class), fila.get("ms_kernel", Double.class),
+				fila.get("ms_cpu_gpu", Double.class), fila.get("ms_gpu_cpu", Double.class),
+				fila.get("ms_total_servicio", Double.class), fila.get("ms_total_api", Double.class),
+				fila.get("tiempos_servicio", String.class));
+	}
+
+	private static FilaKernel aFilaKernel(Readable fila) {
+		return new FilaKernel(fila.get("orden", Short.class), fila.get("kernel", String.class),
+				fila.get("bloque_x", Integer.class), fila.get("bloque_y", Integer.class),
+				fila.get("grid_x", Integer.class), fila.get("grid_y", Integer.class),
+				fila.get("hilos", Long.class), fila.get("ms", Double.class));
 	}
 }

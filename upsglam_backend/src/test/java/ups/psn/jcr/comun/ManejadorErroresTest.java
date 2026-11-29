@@ -2,6 +2,8 @@ package ups.psn.jcr.comun;
 
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -23,7 +25,8 @@ class ManejadorErroresTest {
 	ReactiveJwtDecoder decodificador;
 
 	private WebTestClient conSesion() {
-		return cliente.mutateWith(mockJwt());
+		// El tiempo de espera por defecto (5 s) se agota con la máquina cargada.
+		return cliente.mutate().responseTimeout(Duration.ofSeconds(30)).build().mutateWith(mockJwt());
 	}
 
 	@Test

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 import ups.psn.jcr.comun.Pagina;
+import ups.psn.jcr.procesamientos.dto.FotoRespuesta;
 import ups.psn.jcr.procesamientos.dto.MetricasRespuesta;
 import ups.psn.jcr.procesamientos.dto.ProcesamientoRespuesta;
 
@@ -34,6 +35,20 @@ public class HistorialController {
 			@RequestParam(name = "limite", required = false) String limite,
 			@RequestParam(name = "cursor", required = false) String cursor) {
 		return servicio.historial(actor(jwt), limite, cursor);
+	}
+
+	/** El historial agrupado por foto: cada una con todos sus procesamientos. */
+	@GetMapping("/historial/fotos")
+	public Mono<Pagina<FotoRespuesta>> fotos(@AuthenticationPrincipal Jwt jwt,
+			@RequestParam(name = "limite", required = false) String limite,
+			@RequestParam(name = "cursor", required = false) String cursor) {
+		return servicio.fotos(actor(jwt), limite, cursor);
+	}
+
+	/** La foto de un procesamiento, con todos sus procesamientos y la ficha técnica de GPU de cada uno. */
+	@GetMapping("/procesamientos/{id}/foto")
+	public Mono<FotoRespuesta> foto(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") String id) {
+		return servicio.foto(actor(jwt), id);
 	}
 
 	@GetMapping("/procesamientos/{id}")

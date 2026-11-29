@@ -108,7 +108,7 @@ class ProcesamientosSobreOriginalTest {
 
 	private static FilaProcesamiento fila(String estado, String filtro, String parametros) {
 		return new FilaProcesamiento(EXISTENTE, filtro, parametros, estado, CLAVE_ORIGINAL,
-				"lista".equals(estado) ? "resultados/" + YO + "/" + EXISTENTE + ".jpg" : null, null, CREADO);
+				"lista".equals(estado) ? "resultados/" + YO + "/" + EXISTENTE + ".jpg" : null, null, CREADO, null);
 	}
 
 	private static void esApi(Throwable error, HttpStatus estado, String codigo) {

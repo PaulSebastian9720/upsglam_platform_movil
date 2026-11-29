@@ -39,10 +39,10 @@ public class ClienteGpu {
 
 	private static final Logger registro = LoggerFactory.getLogger(ClienteGpu.class);
 
-	/** El identificador de una solicitud es un UUID sin guiones; se comprueba antes de armar la ruta. */
 	/** Cabecera con la que el servicio identifica cada solicitud; coincide con el {@code id} del cuerpo. */
 	private static final String CABECERA_SOLICITUD = "X-Request-Id";
 
+	/** El identificador de una solicitud es un UUID sin guiones; se comprueba antes de armar la ruta. */
 	private static final Pattern IDENTIFICADOR = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
 	private final WebClient cliente;

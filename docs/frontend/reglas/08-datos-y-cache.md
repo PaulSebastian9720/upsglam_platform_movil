@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, y la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)).
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, y la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)). El backend ya entrega el historial agrupado por foto con la ficha técnica de GPU de cada filtro ([Historial por foto](#historial-por-foto)); la aplicación todavía no lo consume (**No implementado**).
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -31,6 +31,7 @@ Las rutas y los campos coinciden con el [contrato del backend](../../backend/api
 | Publicaciones de un usuario | `/usuarios/{id}/publicaciones` | 18 | Cuadrícula de 3 |
 | Comentarios | `/publicaciones/{id}/comentarios` | 20 | Más antiguos arriba |
 | Historial | `/historial` | 15 | Solo el del usuario |
+| Historial por foto | `/historial/fotos` | 10 | Solo el del usuario; **No implementado** en la aplicación |
 | Seguidores | `/usuarios/{id}/seguidores` | 20 | Solo los del usuario |
 | Seguidos | `/yo/seguidos` | 20 | Solo los del usuario; sin pantalla propia, se recorre completa para saber a quién se sigue |
 
@@ -67,8 +68,9 @@ Los modelos están en `lib/modelos/`, uno por archivo. Las fechas van en ISO 860
   "id": "", "filtro": "media", "parametros": { "nivel": "medio" },
   "estado": "aplicando | lista | fallo",
   "originalUrl": "", "originalClave": "", "resultadoUrl": null, "resultadoClave": null,
-  "creado": "" } }
+  "creado": "", "publicacionId": null } }
 ```
+`publicacionId` es el identificador de la publicación creada a partir del procesamiento, y `null` mientras no se publique; con él la aplicación decide entre Publicar y Ver publicación. Un procesamiento en `fallo` incluye además `error`, el código del fallo.
 ```json
 { "perfil": { "id": "", "usuario": "", "nombre": "", "correo": "solo el propio", "descripcion": "", "avatarUrl": null,
   "publicaciones": 0, "meGusta": 0, "seguidores": 0, "loSigo": false } }
@@ -109,11 +111,33 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 `ProcesamientoRepositorio` es la única fuente de ambos:
 - **Aplicar un filtro.** `POST /procesamientos` (`multipart/form-data`, partes `imagen` y `filtro`) es síncrono: responde 201 con el procesamiento en estado `lista` o un error. Los controles de los parámetros de cada filtro ([tabla de RuedaFiltro](03-componentes.md#ruedafiltro)) están **No implementados**: la aplicación no envía ningún parámetro y el servidor usa los de por defecto, que devuelve en `parametros`. «Original» no es un filtro del servidor y no se envía. Cada filtro se pide sobre la foto original, no sobre el resultado de otro: el primero sube la imagen en la parte `imagen` y los siguientes envían en su lugar `originalDe`, con el id de un procesamiento ya aplicado a esa foto, para que el servidor reutilice el original sin que la imagen vuelva a viajar (contrato en [6.2.1](../../backend/api.md#621-procesar-sobre-el-original-de-otro-procesamiento)). Una respuesta 200 con un procesamiento ya existente se trata igual que un 201, y un 409 `procesamiento_en_curso` se avisa sin cambiar la selección. El resultado reemplaza a la foto en Editar y Publicar recibe su dirección y el id del procesamiento.
 - **Historial.** `GET /historial` por cursor, 15 por página, del más nuevo al más antiguo y con cualquier estado. Cada fila muestra el filtro, el estado, la foto original y el resultado. `GET /procesamientos/{id}` abre el detalle. Una solicitud nueva, también la que falla, vuelve a pedir el historial abierto.
+- **Historial por foto.** Ver [abajo](#historial-por-foto).
 - **Reintentar** un procesamiento fallido baja el original (`originalUrl`, ya firmado: no lleva token) y lo envía de nuevo con el mismo filtro. Crea un procesamiento nuevo y el fallido se conserva. Sin original en el servidor, no se ofrece.
 - **Guardar** baja `resultadoUrl` a un archivo temporal y lo guarda en la galería con el paquete `gal`, que pide el acceso si hace falta (en Android 11 o posterior no pide ninguno). El archivo temporal se borra siempre.
 - `originalUrl` y `resultadoUrl` pueden ser nulos según el estado; la aplicación lo tolera y muestra un bloque gris.
 
-`imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché: `ImagenApp.recurso` recibe la clave y `ImagenConClave` la usa como identidad de la imagen, de modo que una foto ya descargada se reutiliza aunque llegue con otra firma. Las métricas de GPU no se envían a la aplicación.
+`imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché: `ImagenApp.recurso` recibe la clave y `ImagenConClave` la usa como identidad de la imagen, de modo que una foto ya descargada se reutiliza aunque llegue con otra firma. Las métricas de GPU son privadas del propietario: solo se piden para la ficha técnica de sus propias fotos ([Historial por foto](#historial-por-foto)) y no forman parte del esquema del procesamiento.
+
+## Historial por foto
+**No implementado** en la aplicación; el contrato ya está en el backend ([6.3.1 y 6.3.2](../../backend/api.md#631-get-historialfotos)). Las pantallas que lo usarán están pendientes de definición.
+
+- `GET /historial/fotos` por cursor, 10 por página: cada elemento es una foto, identificada por `originalClave`, con su `originalUrl` y todos sus procesamientos, del más nuevo al más antiguo. Las fotos van de la que tiene el procesamiento más reciente a la más antigua. Una foto no se parte entre páginas ni se repite, y los elementos repetidos se descartan por `originalClave`. No lleva métricas.
+```json
+{ "foto": {
+  "originalClave": "", "originalUrl": "", "creado": "",
+  "procesamientos": [ { "id": "", "filtro": "ups", "parametros": {}, "estado": "aplicando | lista | fallo",
+    "resultadoUrl": null, "resultadoClave": null, "publicacionId": null, "creado": "" } ] } }
+```
+- `GET /procesamientos/{id}/foto` devuelve la misma foto con todos sus procesamientos desde el `id` de cualquiera de ellos, y añade a cada uno `metricas`, la ficha técnica de GPU, sin una consulta por filtro. Es privada del propietario y un procesamiento ajeno responde 404.
+```json
+{ "metricas": {
+  "gpuSolicitudId": null, "ancho": 1920, "alto": 1280, "hilosLanzados": 4915200,
+  "msKernel": 4.46, "msCpuGpu": 3.3, "msGpuCpu": 3.2, "msTotalServicio": 94.8, "msTotalApi": 410.2,
+  "tiemposServicio": { "decodificacion": 0, "cola": 0, "gpu": 0, "codificacion": 0, "total": 0 },
+  "kernels": [ { "orden": 1, "kernel": "sobel", "bloque": [16, 16], "grid": [120, 80], "hilos": 2457600, "ms": 1.1 } ] } }
+```
+- `msCpuGpu` es la copia de Host a Device y `msGpuCpu` la de Device a Host. Los píxeles son `ancho` por `alto`. `bloque` y `grid` tienen dos valores y `hilos` es el producto de los cuatro; `hilosLanzados` es la suma de los de todos los kernels.
+- Si un procesamiento falló antes de lanzar kernels o sigue en `aplicando`, los números y `tiemposServicio` son `null` y `kernels` es una lista vacía; `gpuSolicitudId` puede venir aun así. La aplicación muestra esos datos como no disponibles, sin valores inventados.
 
 ## Caché de la edición
 `EditarController` guarda en un mapa en memoria, sin bibliotecas, el procesamiento de cada filtro ya aplicado a la foto que se edita, y con ello evita pedir al servidor lo que ya tiene.

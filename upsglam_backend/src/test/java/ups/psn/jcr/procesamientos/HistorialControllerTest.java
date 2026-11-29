@@ -63,7 +63,7 @@ class HistorialControllerTest {
 	private static ProcesamientoRespuesta fallo() {
 		return new ProcesamientoRespuesta(PROCESAMIENTO, "sobel", Map.of("direccion", "ambas"), "fallo",
 				"https://firma/original", "originales/" + YO + "/" + PROCESAMIENTO + ".png", null, null,
-				Instant.parse("2026-11-25T15:04:05Z"), "imagen_muy_pequena");
+				Instant.parse("2026-11-25T15:04:05Z"), null, "imagen_muy_pequena");
 	}
 
 	private static Mono<?> noEncontrado() {

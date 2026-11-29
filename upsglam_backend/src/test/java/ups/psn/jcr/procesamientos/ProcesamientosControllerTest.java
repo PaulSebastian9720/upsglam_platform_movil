@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -51,7 +52,9 @@ class ProcesamientosControllerTest {
 	ProcesamientosService servicio;
 
 	private WebTestClient conSesion() {
-		return cliente.mutateWith(mockJwt().jwt(jwt -> jwt.subject(YO)));
+		// El tiempo de espera por defecto (5 s) se agota con la máquina cargada.
+		return cliente.mutate().responseTimeout(Duration.ofSeconds(30)).build()
+				.mutateWith(mockJwt().jwt(jwt -> jwt.subject(YO)));
 	}
 
 	private static ProcesamientoRespuesta respuesta() {

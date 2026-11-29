@@ -58,12 +58,12 @@ class HistorialServiceTest {
 
 	private static FilaProcesamiento lista(UUID id, Instant creado) {
 		return new FilaProcesamiento(id, "media", "{\"nivel\":\"medio\"}", "lista",
-				"originales/" + YO + "/" + id + ".webp", "resultados/" + YO + "/" + id + ".jpg", null, creado);
+				"originales/" + YO + "/" + id + ".webp", "resultados/" + YO + "/" + id + ".jpg", null, creado, null);
 	}
 
 	private static FilaProcesamiento fallo(UUID id, Instant creado) {
 		return new FilaProcesamiento(id, "sobel", "{\"direccion\":\"ambas\"}", "fallo",
-				"originales/" + YO + "/" + id + ".png", null, "imagen_muy_pequena", creado);
+				"originales/" + YO + "/" + id + ".png", null, "imagen_muy_pequena", creado, null);
 	}
 
 	private static Instant instante(int segundos) {
