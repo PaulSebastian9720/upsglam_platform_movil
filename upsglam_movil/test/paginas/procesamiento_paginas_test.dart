@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/boton_principal.dart';
+import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/fallo_guardado.dart';
@@ -92,6 +94,44 @@ void main() {
     );
 
     setUp(() => extras = []);
+
+    for (final (tema, nombre, iconos) in [
+      (AppTheme.oscuro, 'oscuro', SystemUiOverlayStyle.light),
+      (AppTheme.claro, 'claro', SystemUiOverlayStyle.dark),
+    ]) {
+      testWidgets('con el tema $nombre, los iconos de la barra del teléfono '
+          'contrastan con el fondo y la foto empieza bajo la barra', (
+        tester,
+      ) async {
+        tester.view.padding = const FakeViewPadding(top: 40);
+        addTearDown(tester.view.resetPadding);
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const EditarPage(foto: Foto(ruta: 'foto.webp')),
+            ),
+          ],
+        );
+        await montar(
+          tester,
+          Provider<ProcesamientoRepositorio>.value(
+            value: procesamientos,
+            child: MaterialApp.router(theme: tema, routerConfig: router),
+          ),
+        );
+        final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        );
+        expect(region.value, iconos);
+        // Bajo la barra queda el fondo del tema, no la foto.
+        expect(
+          tester.getTopLeft(find.byType(ImagenApp)).dy,
+          greaterThanOrEqualTo(40),
+        );
+      });
+    }
 
     testWidgets('tocar un filtro lo pide al servidor y deja marcada su rueda', (
       tester,

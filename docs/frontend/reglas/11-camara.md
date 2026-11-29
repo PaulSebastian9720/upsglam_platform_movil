@@ -8,7 +8,7 @@ La cámara y la galería se usan solo a través de esta cadena: `paginas/camara`
 | Fondo | Siempre oscuro, sin importar el tema elegido |
 | Filtro | No aparece en la cámara. Se elige después de tomar la foto, en Editar, y empieza en Original |
 | Foto | Se guarda en un archivo temporal ya optimizado, que se borra al volver a la cámara |
-| Galería | Selector del sistema, sin permiso de fotos. El tipo se comprueba por el contenido del archivo (JPG, PNG, WEBP o HEIC); en otro caso se muestra la alerta `archivoNoValido` |
+| Galería | Selector del sistema, sin permiso de fotos. La foto elegida se conserva completa, con su proporción original: no se recorta al cuadro 3:4 de la cámara, y en Editar, Publicar, Inicio, la publicación y las cuadrículas se muestra entera con bandas del color de superficie del tema (regla [09](09-imagenes-y-zoom.md#marcos-fijos)). El tipo se comprueba por el contenido del archivo (JPG, PNG, WEBP o HEIC); en otro caso se muestra la alerta `archivoNoValido` |
 | Permiso | Solo cámara, solicitado al abrirla. Nunca micrófono |
 | Permiso negado o bloqueado | Se ofrece "Permitir" o "Abrir ajustes", según el caso. La galería sigue disponible |
 | Flash | Apagado o encendido, solo en la cámara trasera. Si la cámara no tiene flash, se avisa con un mensaje breve |
@@ -20,7 +20,7 @@ La cámara y la galería se usan solo a través de esta cadena: `paginas/camara`
 
 ## Optimización
 Inmediatamente después de tomar o elegir la foto, en Android y en iOS, `ImagenService` la convierte una sola vez:
-- El lado mayor se limita a 2560 px, conservando la proporción. Las fotos más pequeñas no se amplían.
+- El lado mayor se limita a 2560 px, conservando la proporción, sea 3:4, 16:9, 9:16 o cualquier otra. Las fotos más pequeñas no se amplían.
 - Se guarda en WEBP con calidad 85, que pesa entre un 25 y un 30 % menos que un JPG de calidad equivalente. Las fotos HEIC del iPhone también se convierten a WEBP; la aplicación nunca envía HEIC.
 - Esa es la foto que se muestra en Editar y Publicar y la que se envía. La copia original se borra.
 

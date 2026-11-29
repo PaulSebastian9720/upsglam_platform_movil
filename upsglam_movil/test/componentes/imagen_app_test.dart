@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:upsglam_movil/componentes/app_icono.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
+import 'package:upsglam_movil/tema/app_theme.dart';
 
 /// PNG de un píxel.
 final _png = base64Decode(
@@ -104,5 +105,72 @@ void main() {
       ),
     );
     semantica.dispose();
+  });
+
+  group('ajuste al marco', () {
+    Future<void> montarEn(
+      WidgetTester tester, {
+      required ThemeData tema,
+      bool recortar = false,
+    }) async {
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _Paquete(0),
+          child: MaterialApp(
+            theme: tema,
+            home: Align(
+              child: SizedBox(
+                width: 100,
+                height: 200,
+                child: ImagenApp.recurso(
+                  'assets/foto.png',
+                  descripcion: 'Foto de prueba',
+                  recortar: recortar,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Image imagen(WidgetTester tester) =>
+        tester.widget<Image>(find.byType(Image));
+
+    Color fondoDelMarco(WidgetTester tester) => tester
+        .widget<ColoredBox>(
+          find
+              .ancestor(
+                of: find.byType(Image),
+                matching: find.byType(ColoredBox),
+              )
+              .first,
+        )
+        .color;
+
+    for (final paleta in [AppPaleta.oscura, AppPaleta.clara]) {
+      testWidgets('una foto se ve completa y las bandas son del color de '
+          'superficie del tema ${paleta.brillo.name}', (tester) async {
+        final tema = paleta.brillo == Brightness.dark
+            ? AppTheme.oscuro
+            : AppTheme.claro;
+        await montarEn(tester, tema: tema);
+        expect(imagen(tester).fit, BoxFit.contain);
+        expect(fondoDelMarco(tester), paleta.superficie);
+        expect(paleta.superficie, isNot(paleta.fondo));
+        // El marco conserva su tamaño: la foto no lo cambia ni se deforma.
+        expect(tester.getSize(find.byType(Image)), const Size(100, 200));
+      });
+    }
+
+    testWidgets('con recortar llena el marco y se recorta al centro', (
+      tester,
+    ) async {
+      final tema = AppTheme.oscuro;
+      await montarEn(tester, tema: tema, recortar: true);
+      expect(imagen(tester).fit, BoxFit.cover);
+      expect(fondoDelMarco(tester), tema.colorScheme.surfaceContainerHighest);
+    });
   });
 }

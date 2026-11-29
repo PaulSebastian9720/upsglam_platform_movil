@@ -77,41 +77,51 @@ class _EditarVistaState extends State<_EditarVista> {
   Widget build(BuildContext context) {
     final editar = context.watch<EditarController>();
     final resultado = editar.resultado;
-    final fondo = Theme.of(context).scaffoldBackgroundColor;
+    final tema = Theme.of(context);
+    final fondo = tema.scaffoldBackgroundColor;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      // Detrás de la barra del teléfono siempre está el fondo del tema, no la
+      // foto: los iconos son claros en el tema oscuro y oscuros en el claro.
+      value: tema.brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: Column(
           children: [
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ZoomEnSitio(
-                    child: resultado?.resultado == null
-                        ? ImagenApp.archivo(
-                            editar.rutaOriginal,
-                            descripcion: 'Tu foto',
-                          )
-                        : ImagenApp.recurso(
-                            resultado!.resultado!,
-                            clave: resultado.resultadoClave,
-                            descripcion:
-                                'Tu foto con ${resultado.filtro.nombre}',
-                          ),
-                  ),
-                  SafeArea(
-                    minimum: const EdgeInsets.all(AppEspacio.base),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: BotonRedondo(
-                        icono: Iconos.atras,
-                        descripcion: 'Volver a la cámara',
-                        alPulsar: () => context.pop(),
+              // La foto empieza bajo la barra del teléfono, para que sus
+              // iconos se lean siempre sobre el fondo del tema.
+              child: SafeArea(
+                bottom: false,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ZoomEnSitio(
+                      child: resultado?.resultado == null
+                          ? ImagenApp.archivo(
+                              editar.rutaOriginal,
+                              descripcion: 'Tu foto',
+                            )
+                          : ImagenApp.recurso(
+                              resultado!.resultado!,
+                              clave: resultado.resultadoClave,
+                              descripcion:
+                                  'Tu foto con ${resultado.filtro.nombre}',
+                            ),
+                    ),
+                    SafeArea(
+                      minimum: const EdgeInsets.all(AppEspacio.base),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: BotonRedondo(
+                          icono: Iconos.atras,
+                          descripcion: 'Volver a la cámara',
+                          alPulsar: () => context.pop(),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             ColoredBox(

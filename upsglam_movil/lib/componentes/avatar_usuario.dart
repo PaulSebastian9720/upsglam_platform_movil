@@ -26,7 +26,11 @@ class AvatarUsuario extends StatelessWidget {
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: Center(child: AppIcono(Iconos.perfil, tamano: tamano / 2)),
             )
-          : ImagenApp.recurso(imagen!, descripcion: 'Foto de $usuario'),
+          : ImagenApp.recurso(
+              imagen!,
+              descripcion: 'Foto de $usuario',
+              recortar: true,
+            ),
     ),
   );
 }
