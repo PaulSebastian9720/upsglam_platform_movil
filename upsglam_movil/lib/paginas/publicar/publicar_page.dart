@@ -7,6 +7,7 @@ import 'package:upsglam_movil/componentes/boton_principal.dart';
 import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
+import 'package:upsglam_movil/componentes/visor_imagen.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/resultado_publicar.dart';
@@ -93,6 +94,9 @@ class _PublicarVistaState extends State<_PublicarVista> {
   Widget build(BuildContext context) {
     final control = context.watch<PublicarController>();
     final foto = control.foto;
+    final descripcion = foto.filtro == Filtro.original
+        ? 'Tu foto'
+        : 'Tu foto con ${foto.filtro.nombre}';
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -116,14 +120,24 @@ class _PublicarVistaState extends State<_PublicarVista> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: AppMedida.miniaturaPublicarAncho,
-                              height: AppMedida.miniaturaPublicarAlto,
-                              child: ImagenApp.recurso(
-                                foto.ruta,
-                                descripcion: foto.filtro == Filtro.original
-                                    ? 'Tu foto'
-                                    : 'Tu foto con ${foto.filtro.nombre}',
+                            // Tocar la foto la abre a pantalla completa.
+                            Semantics(
+                              button: true,
+                              label: 'Ampliar foto',
+                              child: GestureDetector(
+                                onTap: () => VisorImagen.abrir(
+                                  context,
+                                  ruta: foto.ruta,
+                                  descripcion: descripcion,
+                                ),
+                                child: SizedBox(
+                                  width: AppMedida.miniaturaPublicarAncho,
+                                  height: AppMedida.miniaturaPublicarAlto,
+                                  child: ImagenApp.recurso(
+                                    foto.ruta,
+                                    descripcion: descripcion,
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: AppEspacio.m),

@@ -25,8 +25,8 @@ Ningún marco modifica el archivo: el enviado y el resultado conservan su tamañ
 - Al pellizcar con dos dedos, la foto se amplía en su lugar, por encima del resto y con el fondo oscurecido. La escala va de 1 a 4.
 - Al soltar, la foto vuelve a su posición. Con un dedo la lista se desplaza con normalidad; mientras la foto está ampliada, la lista no se mueve.
 
-**En una pantalla nueva** (solo la foto de perfil): `VisorImagen`.
-- Se abre al tocar la foto de perfil y la muestra completa, sin recorte, sobre fondo negro con `InteractiveViewer`.
+**En una pantalla nueva** (la foto de perfil y la foto de Nueva publicación y de Editar publicación): `VisorImagen`.
+- Se abre al tocar la foto de perfil, o la foto de Nueva publicación o de Editar publicación, y la muestra completa, sin recorte, sobre fondo negro con `InteractiveViewer`.
 - La escala va de 1 a 4. El doble toque alterna entre 1 y 2. Deslizar hacia abajo cierra el visor, solo en escala 1.
 
 No hay zoom en cuadrículas, ruedas ni avatares de listas.

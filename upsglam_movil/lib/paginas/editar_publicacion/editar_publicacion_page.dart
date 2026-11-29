@@ -8,6 +8,7 @@ import 'package:upsglam_movil/componentes/campo_texto.dart';
 import 'package:upsglam_movil/componentes/encabezado_pagina.dart';
 import 'package:upsglam_movil/componentes/estado_vacio.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
+import 'package:upsglam_movil/componentes/visor_imagen.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
@@ -161,13 +162,26 @@ class _FormularioState extends State<_Formulario> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: SizedBox(
-                            height: AppMedida.celdaAlto,
-                            child: ImagenApp.recurso(
-                              publicacion.imagen,
-                              clave: publicacion.imagenClave,
-                              descripcion:
-                                  'Foto con ${publicacion.filtro.nombre}',
+                          // Tocar la foto la abre a pantalla completa.
+                          child: Semantics(
+                            button: true,
+                            label: 'Ampliar foto',
+                            child: GestureDetector(
+                              onTap: () => VisorImagen.abrir(
+                                context,
+                                ruta: publicacion.imagen,
+                                descripcion:
+                                    'Foto con ${publicacion.filtro.nombre}',
+                              ),
+                              child: SizedBox(
+                                height: AppMedida.celdaAlto,
+                                child: ImagenApp.recurso(
+                                  publicacion.imagen,
+                                  clave: publicacion.imagenClave,
+                                  descripcion:
+                                      'Foto con ${publicacion.filtro.nombre}',
+                                ),
+                              ),
                             ),
                           ),
                         ),

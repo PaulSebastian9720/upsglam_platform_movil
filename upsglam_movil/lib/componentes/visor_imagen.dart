@@ -49,15 +49,23 @@ class VisorImagen extends StatefulWidget {
 class _VisorImagenState extends State<VisorImagen>
     with SingleTickerProviderStateMixin {
   final _zoom = TransformationController();
-  late final _vuelta = AnimationController(
-    vsync: this,
-    duration: kThemeAnimationDuration,
-  )..addListener(_alVolver);
+  late final AnimationController _vuelta;
   Animation<Matrix4>? _haciaZoom;
   TapDownDetails? _toque;
   double _bajada = 0;
 
   double get _escala => _zoom.value.getMaxScaleOnAxis();
+
+  @override
+  void initState() {
+    super.initState();
+    // Se crea al abrir y no al primer doble toque: cerrar el visor sin haberlo
+    // usado no debe crear el controlador al destruirse.
+    _vuelta = AnimationController(
+      vsync: this,
+      duration: kThemeAnimationDuration,
+    )..addListener(_alVolver);
+  }
 
   @override
   void dispose() {
