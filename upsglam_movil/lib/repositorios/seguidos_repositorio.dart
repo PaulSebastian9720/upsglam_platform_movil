@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
@@ -13,6 +15,10 @@ class SeguidosRepositorio {
 
   /// Límite que admite el backend por página.
   static const maximoPorPagina = 50;
+
+  /// Avisa cada vez que se sigue o se deja de seguir a alguien.
+  Listenable get cambios => _cambios;
+  final _cambios = _Aviso();
 
   /// Las personas que me siguen, de la relación más reciente a la más
   /// antigua. El backend solo muestra los seguidores de la propia cuenta.
@@ -39,13 +45,21 @@ class SeguidosRepositorio {
     return todos;
   }
 
-  Future<Perfil> seguir(String id) async => Perfil.deJson(
-    await _api.put('/usuarios/${Uri.encodeComponent(id)}/seguir'),
-  );
+  Future<Perfil> seguir(String id) async {
+    final perfil = Perfil.deJson(
+      await _api.put('/usuarios/${Uri.encodeComponent(id)}/seguir'),
+    );
+    _cambios.avisar();
+    return perfil;
+  }
 
-  Future<Perfil> dejarDeSeguir(String id) async => Perfil.deJson(
-    await _api.delete('/usuarios/${Uri.encodeComponent(id)}/seguir'),
-  );
+  Future<Perfil> dejarDeSeguir(String id) async {
+    final perfil = Perfil.deJson(
+      await _api.delete('/usuarios/${Uri.encodeComponent(id)}/seguir'),
+    );
+    _cambios.avisar();
+    return perfil;
+  }
 
   Future<Pagina<Perfil>> _pagina(
     String ruta,
@@ -58,4 +72,8 @@ class SeguidosRepositorio {
     ),
     Perfil.deJson,
   );
+}
+
+class _Aviso extends ChangeNotifier {
+  void avisar() => notifyListeners();
 }

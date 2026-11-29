@@ -554,6 +554,35 @@ void main() {
       control.dispose();
     });
 
+    test('mi perfil muestra al instante lo recordado y lo refresca', () async {
+      await perfiles.miPerfil(); // primera apertura: queda recordado
+      perfiles.propio = perfilPropio.copyWith(nombre: 'Nombre nuevo');
+      final control = PerfilController(perfiles, publicaciones);
+      expect(control.perfil!.nombre, 'Ana Paz'); // sin esperar a la red
+      await Future<void>.delayed(Duration.zero);
+      expect(control.perfil!.nombre, 'Nombre nuevo');
+      control.dispose();
+    });
+
+    test('una edición del perfil llega a la cabecera sin recargar', () async {
+      await perfiles.miPerfil();
+      final control = PerfilController(perfiles, publicaciones);
+      await Future<void>.delayed(Duration.zero);
+      await perfiles.actualizar(nombre: 'Editado', descripcion: 'x');
+      await perfiles.miPerfil();
+      expect(control.perfil!.nombre, 'Editado');
+      control.dispose();
+    });
+
+    test('tras cerrar la sesión el perfil nuevo no ve el anterior', () async {
+      await perfiles.miPerfil();
+      perfiles.olvidar();
+      final control = PerfilController(perfiles, publicaciones);
+      expect(control.perfil, isNull);
+      expect(control.cargando, isTrue);
+      control.dispose();
+    });
+
     test('el perfil de otra persona solo trae las públicas', () async {
       perfiles.otros['otro-id'] = perfilPropio.copyWith();
       publicaciones.lista.add(publicacionDe('e', privada: true));

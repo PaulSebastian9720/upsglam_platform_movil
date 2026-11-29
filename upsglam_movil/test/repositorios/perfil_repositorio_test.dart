@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -36,7 +38,10 @@ void main() {
   late List<http.Request> pedidas;
   late http.Response Function(http.Request) responder;
 
-  PerfilRepositorio repositorio() => PerfilRepositorio(
+  PerfilRepositorio repositorio({
+    Listenable? cambiosPublicaciones,
+    Listenable? cambiosSeguimiento,
+  }) => PerfilRepositorio(
     ApiService(
       sesion,
       urlBase: 'http://servidor/api',
@@ -46,6 +51,8 @@ void main() {
       }),
     ),
     sesion,
+    cambiosPublicaciones: cambiosPublicaciones,
+    cambiosSeguimiento: cambiosSeguimiento,
   );
 
   Future<FalloApi> falla(Future<Object?> Function() llamada) async {
@@ -245,4 +252,209 @@ void main() {
       expect(e.alerta, isNull);
     });
   });
+
+  group('perfil propio recordado durante la sesión', () {
+    Future<void> turno() => Future<void>.delayed(Duration.zero);
+
+    test('al principio no hay nada recordado', () {
+      expect(repositorio().perfilGuardado.value, isNull);
+    });
+
+    test(
+      'abrirlo por segunda vez lo muestra al instante y lo refresca',
+      () async {
+        final espera = Completer<void>();
+        var llamadas = 0;
+        final repo = PerfilRepositorio(
+          ApiService(
+            sesion,
+            urlBase: 'http://servidor/api',
+            cliente: MockClient((_) async {
+              if (++llamadas == 1) return _json(200, _perfil);
+              await espera.future;
+              return _json(200, {..._perfil, 'publicaciones': 8});
+            }),
+          ),
+          sesion,
+        );
+        await repo.miPerfil();
+
+        final cambios = <int>[];
+        repo.perfilGuardado.addListener(
+          () => cambios.add(repo.perfilGuardado.value!.publicaciones),
+        );
+        final refresco = repo.miPerfil();
+        // Con la red todavía en camino, ya hay algo que mostrar.
+        expect(repo.perfilGuardado.value!.publicaciones, 7);
+        expect(repo.perfilGuardado.value!.nombre, 'Ana Paz');
+        expect(cambios, isEmpty);
+
+        espera.complete();
+        expect((await refresco).publicaciones, 8);
+        expect(repo.perfilGuardado.value!.publicaciones, 8);
+        expect(cambios, [8]);
+      },
+    );
+
+    test('si el refresco falla se conserva lo recordado', () async {
+      final repo = repositorio();
+      await repo.miPerfil();
+      responder = (_) => _json(500, {'codigo': 'error_interno'});
+      await falla(repo.miPerfil);
+      expect(repo.perfilGuardado.value!.nombre, 'Ana Paz');
+    });
+
+    test('editar el nombre o la descripción actualiza lo recordado', () async {
+      final repo = repositorio();
+      await repo.miPerfil();
+      responder = (_) => _json(200, {..._perfil, 'nombre': 'Ana María'});
+      await repo.actualizar(nombre: 'Ana María', descripcion: 'Hola');
+      expect(repo.perfilGuardado.value!.nombre, 'Ana María');
+    });
+
+    test('cambiar el avatar actualiza lo recordado', () async {
+      final carpeta = Directory.systemTemp.createTempSync('avatar_guardado');
+      addTearDown(() => carpeta.deleteSync(recursive: true));
+      final archivo = File('${carpeta.path}/f.webp')
+        ..writeAsBytesSync(utf8.encode('RIFFxxxxWEBPcontenido'));
+      final repo = repositorio();
+      await repo.miPerfil();
+      responder = (_) =>
+          _json(200, {..._perfil, 'avatarUrl': 'http://x/nuevo.webp'});
+      await repo.cambiarAvatar(Foto(ruta: archivo.path));
+      expect(repo.perfilGuardado.value!.avatar, 'http://x/nuevo.webp');
+    });
+
+    test(
+      'publicar o eliminar vuelve a pedir el perfil y lo actualiza',
+      () async {
+        final publicaciones = _Aviso();
+        final repo = repositorio(cambiosPublicaciones: publicaciones);
+        await repo.miPerfil();
+
+        responder = (_) => _json(200, {..._perfil, 'publicaciones': 8});
+        publicaciones.avisar(); // publicar
+        await turno();
+        await turno();
+        expect(repo.perfilGuardado.value!.publicaciones, 8);
+
+        responder = (_) => _json(200, {..._perfil, 'publicaciones': 7});
+        publicaciones.avisar(); // eliminar
+        await turno();
+        await turno();
+        expect(repo.perfilGuardado.value!.publicaciones, 7);
+      },
+    );
+
+    test('seguir o dejar de seguir vuelve a pedir el perfil', () async {
+      final seguimiento = _Aviso();
+      final repo = repositorio(cambiosSeguimiento: seguimiento);
+      await repo.miPerfil();
+      responder = (_) => _json(200, {..._perfil, 'seguidores': 5});
+      seguimiento.avisar();
+      await turno();
+      await turno();
+      expect(repo.perfilGuardado.value!.seguidores, 5);
+    });
+
+    test('sin nada recordado, un aviso no pide nada', () async {
+      final publicaciones = _Aviso();
+      final repo = repositorio(cambiosPublicaciones: publicaciones);
+      publicaciones.avisar();
+      await turno();
+      expect(pedidas, isEmpty);
+      expect(repo.perfilGuardado.value, isNull);
+    });
+
+    test('el perfil de otra persona no se recuerda como el propio', () async {
+      final repo = repositorio();
+      responder = (_) => _json(200, {..._perfil, 'id': 'otra-id'});
+      await repo.perfil('otra-id');
+      expect(repo.perfilGuardado.value, isNull);
+    });
+
+    test('cerrar la sesión borra lo recordado', () async {
+      final repo = repositorio();
+      await repo.miPerfil();
+      expect(repo.perfilGuardado.value, isNotNull);
+      sesion.emitir(haySesion: false);
+      await turno();
+      expect(repo.perfilGuardado.value, isNull);
+    });
+
+    test('otra cuenta no ve datos de la anterior', () async {
+      final repo = repositorio();
+      await repo.miPerfil();
+      sesion.emitir(haySesion: false);
+      await turno();
+
+      sesion
+        ..usuario = 'otra-id'
+        ..emitir(haySesion: true);
+      expect(repo.perfilGuardado.value, isNull);
+
+      responder = (_) => _json(200, {
+        ..._perfil,
+        'id': 'otra-id',
+        'usuario': 'dani',
+        'nombre': 'Daniel',
+      });
+      await repo.miPerfil();
+      expect(repo.perfilGuardado.value!.nombre, 'Daniel');
+    });
+
+    test(
+      'una respuesta que llega tras cerrar la sesión no se recuerda',
+      () async {
+        final espera = Completer<void>();
+        final repo = PerfilRepositorio(
+          ApiService(
+            sesion,
+            urlBase: 'http://servidor/api',
+            cliente: MockClient((_) async {
+              await espera.future;
+              return _json(200, _perfil);
+            }),
+          ),
+          sesion,
+        );
+        final pedido = repo.miPerfil();
+        await turno();
+        sesion.emitir(haySesion: false);
+        await turno();
+        espera.complete();
+        await pedido;
+        expect(repo.perfilGuardado.value, isNull);
+      },
+    );
+
+    test('una respuesta antigua no pisa una más nueva', () async {
+      final primera = Completer<void>();
+      var llamadas = 0;
+      final repo = PerfilRepositorio(
+        ApiService(
+          sesion,
+          urlBase: 'http://servidor/api',
+          cliente: MockClient((_) async {
+            if (++llamadas == 1) {
+              await primera.future;
+              return _json(200, {..._perfil, 'nombre': 'Antiguo'});
+            }
+            return _json(200, {..._perfil, 'nombre': 'Nuevo'});
+          }),
+        ),
+        sesion,
+      );
+      final lenta = repo.miPerfil();
+      await turno();
+      await repo.miPerfil();
+      primera.complete();
+      await lenta;
+      expect(repo.perfilGuardado.value!.nombre, 'Nuevo');
+    });
+  });
+}
+
+class _Aviso extends ChangeNotifier {
+  void avisar() => notifyListeners();
 }

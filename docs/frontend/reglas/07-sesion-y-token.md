@@ -25,7 +25,7 @@ Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, so
 3. **Petición:** `ApiService` agrega la cabecera `Authorization: Bearer`.
 4. **Respuesta 401:** se renueva el token una vez y se repite la petición una vez. Si la renovación o la repetición fallan, se cierra la sesión. Las rutas públicas del backend se envían sin token y no activan este flujo.
 5. **Eventos en tiempo real:** al haber sesión, `EventosService` abre `GET /eventos` con la cabecera `Authorization: Bearer` (misma regla del 401). El backend no cierra la conexión cuando el token caduca; cada reconexión pide un token vigente. Ver [tiempo real](08-datos-y-cache.md#tiempo-real).
-6. **Cierre de sesión:** se borra el token, se cierra la conexión de eventos y las rutas llevan a login. Lo mismo ocurre cuando la sesión se cierra por un 401 que no se pudo renovar. **No implementado:** borrar el caché y el estado de los repositorios, porque aún no existen.
+6. **Cierre de sesión:** se borra el token, se cierra la conexión de eventos y las rutas llevan a login. Lo mismo ocurre cuando la sesión se cierra por un 401 que no se pudo renovar. `PerfilRepositorio` borra el perfil propio que recordaba en memoria ([08](08-datos-y-cache.md#caché-del-perfil-propio)). **No implementado:** el caché en disco, que no existe; el resto de los datos se recuerdan solo mientras vive cada pantalla.
 
 ## Restricciones
 - No se guarda la contraseña. El token no se guarda en Shared Preferences, en el caché, en modelos ni en registros.

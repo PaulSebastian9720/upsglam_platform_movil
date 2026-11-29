@@ -48,17 +48,24 @@ Future<void> main() async {
   // Los eventos en tiempo real se reciben mientras hay sesión: la conexión se
   // abre al entrar y se cierra al salir.
   final eventos = EventosService(api, sesion)..vincular();
+  final publicaciones = PublicacionesRepositorio(api, eventos: eventos);
+  final seguidos = SeguidosRepositorio(api, sesion);
   runApp(
     UpsGlamApp(
       sesion: SesionRepositorio(sesion, api),
-      perfiles: PerfilRepositorio(api, sesion),
-      seguidos: SeguidosRepositorio(api, sesion),
+      perfiles: PerfilRepositorio(
+        api,
+        sesion,
+        cambiosPublicaciones: publicaciones.cambios,
+        cambiosSeguimiento: seguidos.cambios,
+      ),
+      seguidos: seguidos,
       procesamientos: ProcesamientoRepositorio(
         api,
         DescargaService(),
         GaleriaService(),
       ),
-      publicaciones: PublicacionesRepositorio(api, eventos: eventos),
+      publicaciones: publicaciones,
       comentarios: ComentariosRepositorio(api, eventos: eventos),
       tema: tema,
     ),

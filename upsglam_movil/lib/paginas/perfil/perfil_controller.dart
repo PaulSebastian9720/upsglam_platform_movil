@@ -11,8 +11,10 @@ import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 /// las guarda `ListaPaginada` y aquí solo se pide cada página y se decide
 /// cuándo volver a empezar.
 class PerfilController extends ChangeNotifier {
-  PerfilController(this._perfiles, this._publicaciones) {
+  PerfilController(this._perfiles, this._publicaciones)
+    : _perfil = _perfiles.perfilGuardado.value {
     _publicaciones.cambios.addListener(recargar);
+    _perfiles.perfilGuardado.addListener(_alCambiarGuardado);
     cargar();
   }
 
@@ -38,13 +40,21 @@ class PerfilController extends ChangeNotifier {
   Future<Pagina<Publicacion>> pagina(String? cursor) =>
       _publicaciones.deUsuario(_perfiles.miId, cursor: cursor);
 
+  /// Muestra al instante lo recordado: una edición del perfil o una
+  /// respuesta nueva del servidor llegan aquí sin esperar a [cargar].
+  void _alCambiarGuardado() {
+    final guardado = _perfiles.perfilGuardado.value;
+    if (guardado != null) _cambiar(() => _perfil = guardado);
+  }
+
   /// Vuelve a pedir la cabecera y las publicaciones desde el principio.
   void recargar() {
     control.recargar();
     cargar();
   }
 
-  /// Al recargar se mantiene lo que había mientras llega lo nuevo.
+  /// Al abrir se muestra lo recordado, si lo hay, mientras llega lo nuevo; al
+  /// recargar también se mantiene lo que había.
   Future<void> cargar() async {
     if (_cargando) return;
     _cambiar(() {
@@ -69,6 +79,7 @@ class PerfilController extends ChangeNotifier {
   @override
   void dispose() {
     _publicaciones.cambios.removeListener(recargar);
+    _perfiles.perfilGuardado.removeListener(_alCambiarGuardado);
     _viva = false;
     super.dispose();
   }

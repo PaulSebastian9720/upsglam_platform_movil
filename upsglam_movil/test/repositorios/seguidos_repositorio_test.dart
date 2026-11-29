@@ -164,6 +164,28 @@ void main() {
   });
 
   group('seguir y dejar de seguir', () {
+    test(
+      'seguir y dejar de seguir avisan a quien escucha los cambios',
+      () async {
+        responder = (_) => _json(200, _perfil('x'));
+        final repo = repositorio();
+        var avisos = 0;
+        repo.cambios.addListener(() => avisos++);
+        await repo.seguir('x');
+        await repo.dejarDeSeguir('x');
+        expect(avisos, 2);
+      },
+    );
+
+    test('un seguimiento que falla no avisa', () async {
+      responder = (_) => _json(404, {'codigo': 'no_encontrado'});
+      final repo = repositorio();
+      var avisos = 0;
+      repo.cambios.addListener(() => avisos++);
+      await falla(() => repo.seguir('x'));
+      expect(avisos, 0);
+    });
+
     test('seguir envía PUT y devuelve el perfil con loSigo', () async {
       responder = (_) =>
           _json(200, _perfil('otra', loSigo: true, seguidores: 3));

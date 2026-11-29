@@ -46,11 +46,19 @@ class PerfilesFalsos implements PerfilRepositorio {
   @override
   String get miId => propio.id;
 
+  final _guardado = ValueNotifier<Perfil?>(null);
+
+  @override
+  ValueListenable<Perfil?> get perfilGuardado => _guardado;
+
+  @override
+  void olvidar() => _guardado.value = null;
+
   @override
   Future<Perfil> miPerfil() async {
     await espera?.future;
     if (fallo != null) throw fallo!;
-    return propio;
+    return _guardado.value = propio;
   }
 
   @override
@@ -101,6 +109,10 @@ class SeguidosFalsos implements SeguidosRepositorio {
   FalloApi? fallo;
   Completer<void>? espera;
   final llamadas = <String>[];
+
+  @override
+  Listenable get cambios => _cambios;
+  final _cambios = _Aviso();
 
   @override
   Future<Pagina<Perfil>> seguidores({String? cursor, int? limite}) async {

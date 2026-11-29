@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, y la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)). El backend ya entrega el historial agrupado por foto con la ficha técnica de GPU de cada filtro ([Historial por foto](#historial-por-foto)); la aplicación todavía no lo consume (**No implementado**).
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)) y el perfil propio se recuerda en memoria mientras dura la sesión ([caché del perfil propio](#caché-del-perfil-propio)). El backend ya entrega el historial agrupado por foto con la ficha técnica de GPU de cada filtro ([Historial por foto](#historial-por-foto)); la aplicación todavía no lo consume (**No implementado**).
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -147,15 +147,21 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 - **Publicar.** Recibe la foto con el `procesamientoId` de la variante que se ve en ese momento; con «Original» no se puede publicar.
 - Las direcciones guardadas son las firmadas por el servidor, vigentes una hora; el flujo de edición dura mucho menos.
 
+## Caché del perfil propio
+`PerfilRepositorio` recuerda en memoria, sin bibliotecas, el perfil de la cuenta con sesión: nombre, descripción, avatar y contadores. Es una sola entrada, de modo que su tamaño está acotado, y no se escribe en disco.
+- **Lectura.** `perfilGuardado` expone lo recordado y avisa cada vez que cambia. Al abrir Perfil, la cabecera muestra al instante lo recordado, si lo hay, y se refresca con `GET /yo` en segundo plano; si la petición falla, se conserva lo recordado. Cuando no hay nada recordado, se muestra el estado de carga habitual.
+- **Actualización.** Cada respuesta de `GET /yo`, de `PATCH /yo` (editar nombre o descripción) y de `PUT /yo/avatar` (cambiar el avatar) reemplaza lo recordado. Publicar, editar o eliminar una publicación y seguir o dejar de seguir a alguien vuelven a pedir el perfil propio en segundo plano, porque sus contadores pudieron cambiar. Una respuesta solo se guarda si es de la sesión actual y más reciente que la última guardada; una respuesta tardía no pisa un dato nuevo.
+- **Cierre de sesión.** Al cerrar la sesión, lo recordado se borra y una respuesta que llega después no se guarda. Otra cuenta que inicie sesión empieza sin datos de la anterior. Solo se recuerda el perfil de la cuenta con sesión: el de otras personas no.
+
 ## Caché en el teléfono
-No implementado (disco). La caché de la edición, en memoria, está descrita [arriba](#caché-de-la-edición).
+No implementado (disco): queda para más adelante, junto con la elección de bibliotecas. Las cachés en memoria están descritas [arriba](#caché-de-la-edición): la de la edición y la del [perfil propio](#caché-del-perfil-propio).
 
 | Dato | Dónde | Vigencia |
 |---|---|---|
 | Sesión y token | Almacenamiento seguro ([07](07-sesion-y-token.md)) | La de Supabase |
 | Imágenes ya vistas | Disco | 7 días |
 | Primera página de Inicio | Disco | 5 min |
-| Perfil propio | Disco | 30 min |
+| Perfil propio | Disco (a futuro); hoy, en memoria durante la sesión | 30 min en disco |
 | Primera página de publicaciones propias | Disco | 10 min |
 | Historial, primera página | Disco | 2 min; nunca si hay algo en "aplicando" |
 | Páginas siguientes y otros perfiles | Memoria | Mientras viva la pantalla |
