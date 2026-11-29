@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, y la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)).
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -107,7 +107,7 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 
 ## Procesamiento e historial
 `ProcesamientoRepositorio` es la única fuente de ambos:
-- **Aplicar un filtro.** `POST /procesamientos` (`multipart/form-data`, partes `imagen` y `filtro`) es síncrono: responde 201 con el procesamiento en estado `lista` o un error. Los controles de los parámetros de cada filtro ([tabla de RuedaFiltro](03-componentes.md#ruedafiltro)) están **No implementados**: la aplicación no envía ningún parámetro y el servidor usa los de por defecto, que devuelve en `parametros`. «Original» no es un filtro del servidor y no se envía. Cada filtro se pide con la foto original, no con el resultado de otro; el resultado reemplaza a la foto en Editar y Publicar recibe su dirección y el id del procesamiento.
+- **Aplicar un filtro.** `POST /procesamientos` (`multipart/form-data`, partes `imagen` y `filtro`) es síncrono: responde 201 con el procesamiento en estado `lista` o un error. Los controles de los parámetros de cada filtro ([tabla de RuedaFiltro](03-componentes.md#ruedafiltro)) están **No implementados**: la aplicación no envía ningún parámetro y el servidor usa los de por defecto, que devuelve en `parametros`. «Original» no es un filtro del servidor y no se envía. Cada filtro se pide sobre la foto original, no sobre el resultado de otro: el primero sube la imagen en la parte `imagen` y los siguientes envían en su lugar `originalDe`, con el id de un procesamiento ya aplicado a esa foto, para que el servidor reutilice el original sin que la imagen vuelva a viajar (contrato en [6.2.1](../../backend/api.md#621-procesar-sobre-el-original-de-otro-procesamiento)). Una respuesta 200 con un procesamiento ya existente se trata igual que un 201, y un 409 `procesamiento_en_curso` se avisa sin cambiar la selección. El resultado reemplaza a la foto en Editar y Publicar recibe su dirección y el id del procesamiento.
 - **Historial.** `GET /historial` por cursor, 15 por página, del más nuevo al más antiguo y con cualquier estado. Cada fila muestra el filtro, el estado, la foto original y el resultado. `GET /procesamientos/{id}` abre el detalle. Una solicitud nueva, también la que falla, vuelve a pedir el historial abierto.
 - **Reintentar** un procesamiento fallido baja el original (`originalUrl`, ya firmado: no lleva token) y lo envía de nuevo con el mismo filtro. Crea un procesamiento nuevo y el fallido se conserva. Sin original en el servidor, no se ofrece.
 - **Guardar** baja `resultadoUrl` a un archivo temporal y lo guarda en la galería con el paquete `gal`, que pide el acceso si hace falta (en Android 11 o posterior no pide ninguno). El archivo temporal se borra siempre.
@@ -115,8 +115,16 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 
 `imagenClave` es la ruta del archivo en Supabase Storage. A diferencia de una URL firmada, la clave no cambia, por lo que se usa para guardar la imagen en caché: `ImagenApp.recurso` recibe la clave y `ImagenConClave` la usa como identidad de la imagen, de modo que una foto ya descargada se reutiliza aunque llegue con otra firma. Las métricas de GPU no se envían a la aplicación.
 
+## Caché de la edición
+`EditarController` guarda en un mapa en memoria, sin bibliotecas, el procesamiento de cada filtro ya aplicado a la foto que se edita, y con ello evita pedir al servidor lo que ya tiene.
+- **Vigencia.** Vive mientras viva el controlador: durante todo el flujo de publicación, es decir, en Editar, en Publicar y en la vuelta de Publicar a Editar para cambiar de filtro. Se descarta al publicar, al elegir otra foto (cada foto tiene su propio controlador) y al salir de Editar hacia la cámara. No se guarda en disco ni sobrevive al cierre de la aplicación.
+- **Volver a un filtro aplicado.** Muestra su resultado al instante y no envía ninguna solicitud. Pasar por «Original» no borra nada. Solo se guardan los filtros que el servidor terminó (`lista`); uno que falla no se guarda y puede reintentarse.
+- **Origen de los filtros siguientes.** El primer filtro sube la imagen. Los siguientes envían `originalDe` con el id de un procesamiento guardado y no la imagen, de modo que todos los filtros de una foto comparten el mismo `originalClave`. Si el primero falló, no hay ninguno guardado y el siguiente vuelve a subir la imagen. Si el servidor responde 404 al origen, lo guardado se descarta y se sube la imagen una vez.
+- **Publicar.** Recibe la foto con el `procesamientoId` del filtro que está elegido en ese momento; con «Original» no se puede publicar.
+- Las direcciones guardadas son las firmadas por el servidor, vigentes una hora; el flujo de edición dura mucho menos.
+
 ## Caché en el teléfono
-No implementado.
+No implementado (disco). La caché de la edición, en memoria, está descrita [arriba](#caché-de-la-edición).
 
 | Dato | Dónde | Vigencia |
 |---|---|---|

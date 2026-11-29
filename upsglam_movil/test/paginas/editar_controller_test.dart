@@ -88,15 +88,16 @@ void main() {
       expect(procesamientos.aplicados, hasLength(1));
     });
 
-    test('cambiar de filtro pide el nuevo con la foto original', () async {
+    test('cambiar de filtro envía el id del primero y no la foto', () async {
       await editar.elegirFiltro(Filtro.ups);
       await editar.elegirFiltro(Filtro.nitidez);
-      expect(procesamientos.aplicados, [
-        (ruta: 'foto.webp', filtro: Filtro.ups),
-        (ruta: 'foto.webp', filtro: Filtro.nitidez),
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
+        (ruta: null, originalDe: 'n1', filtro: Filtro.nitidez),
       ]);
       expect(editar.foto.procesamientoId, 'n2');
       expect(editar.foto.filtro, Filtro.nitidez);
+      expect(editar.rutaOriginal, 'foto.webp');
     });
 
     test('Original vuelve a la foto sin enviar nada', () async {
@@ -111,6 +112,182 @@ void main() {
       expect(editar.foto.ruta, 'foto.webp');
       expect(editar.foto.procesamientoId, isNull);
     });
+  });
+
+  group('filtros ya aplicados', () {
+    test('Media, UPS y Media envía dos solicitudes y la tercera elección '
+        'muestra lo guardado', () async {
+      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.ups);
+      expect(editar.foto.procesamientoId, 'n2');
+      expect(await editar.elegirFiltro(Filtro.media), ResultadoFiltro.aplicado);
+      expect(procesamientos.peticiones, hasLength(2));
+      expect(editar.elegido, Filtro.media);
+      expect(editar.aplicando, isNull);
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.foto.filtro, Filtro.media);
+      expect(editar.foto.ruta, 'http://servidor/r/n1.jpg?firma=1');
+      expect(editar.resultado!.id, 'n1');
+      expect(editar.sePuedePublicar, isTrue);
+    });
+
+    test('volver a un filtro avisa a quien escucha y no espera', () async {
+      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.ups);
+      var avisos = 0;
+      editar.addListener(() => avisos++);
+      await editar.elegirFiltro(Filtro.media);
+      expect(avisos, 1);
+      expect(editar.aplicando, isNull);
+    });
+
+    test('pasar por Original no pierde los filtros guardados', () async {
+      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.original);
+      await editar.elegirFiltro(Filtro.media);
+      expect(procesamientos.peticiones, hasLength(1));
+      expect(editar.foto.procesamientoId, 'n1');
+      // Un filtro nuevo, tras volver de Original, parte del primero.
+      await editar.elegirFiltro(Filtro.original);
+      await editar.elegirFiltro(Filtro.sobel);
+      expect(procesamientos.peticiones.last, (
+        ruta: null,
+        originalDe: 'n1',
+        filtro: Filtro.sobel,
+      ));
+    });
+
+    test('desde el segundo filtro siempre envía el mismo origen', () async {
+      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.ups);
+      await editar.elegirFiltro(Filtro.sobel);
+      expect(procesamientos.peticiones.map((p) => p.originalDe), [
+        null,
+        'n1',
+        'n1',
+      ]);
+      expect(procesamientos.peticiones.skip(1).map((p) => p.ruta), [
+        null,
+        null,
+      ]);
+    });
+
+    test('si el primero falló, el siguiente vuelve a subir la foto', () async {
+      procesamientos
+        ..fallo = const FalloApi(estado: 502, codigo: 'error_procesamiento')
+        ..fallosPendientes = 1;
+      expect(await editar.elegirFiltro(Filtro.media), ResultadoFiltro.fallo);
+      expect(editar.guardados, 0);
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
+      expect(await editar.elegirFiltro(Filtro.sobel), ResultadoFiltro.aplicado);
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
+        (ruta: null, originalDe: 'n1', filtro: Filtro.sobel),
+      ]);
+    });
+
+    test('un filtro que falla no se guarda y se puede reintentar', () async {
+      await editar.elegirFiltro(Filtro.media);
+      procesamientos
+        ..fallo = const FalloApi(
+          estado: 429,
+          alerta: TipoAlerta.servidorOcupado,
+        )
+        ..fallosPendientes = 1;
+      expect(
+        await editar.elegirFiltro(Filtro.ups),
+        ResultadoFiltro.servidorOcupado,
+      );
+      expect(editar.guardados, 1);
+      expect(editar.elegido, Filtro.media);
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
+      expect(editar.guardados, 2);
+    });
+
+    test('si el servidor ya no encuentra el origen, sube la foto de nuevo y '
+        'descarta lo guardado', () async {
+      await editar.elegirFiltro(Filtro.media);
+      // El origen desaparece del servidor.
+      procesamientos.historialLista.clear();
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
+      expect(procesamientos.peticiones.skip(1).toList(), [
+        (ruta: null, originalDe: 'n1', filtro: Filtro.ups),
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
+      ]);
+      expect(editar.foto.procesamientoId, 'n2');
+      expect(editar.guardados, 1);
+    });
+
+    test('un 404 que no es del origen no se repite', () async {
+      await editar.elegirFiltro(Filtro.media);
+      procesamientos
+        ..fallo = const FalloApi(estado: 404, codigo: 'no_encontrado')
+        ..fallosPendientes = 2;
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.fallo);
+      expect(procesamientos.peticiones, hasLength(3));
+      expect(editar.elegido, Filtro.media);
+    });
+
+    test('un 409 procesamiento_en_curso no rompe la pantalla', () async {
+      await editar.elegirFiltro(Filtro.media);
+      procesamientos
+        ..fallo = const FalloApi(estado: 409, codigo: 'procesamiento_en_curso')
+        ..fallosPendientes = 1;
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.enCurso);
+      expect(editar.aplicando, isNull);
+      expect(editar.elegido, Filtro.media);
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.guardados, 1);
+      // Pasados unos segundos, el mismo filtro se puede pedir otra vez.
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
+      expect(editar.foto.procesamientoId, 'n2');
+    });
+
+    test('otro 409 no es procesamiento en curso', () async {
+      procesamientos.fallo = const FalloApi(
+        estado: 409,
+        codigo: 'ya_publicado',
+      );
+      expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.fallo);
+    });
+
+    test('al cerrar el controlador se descarta todo lo guardado', () async {
+      final cerrado = EditarController(
+        procesamientos,
+        const Foto(ruta: 'a.webp'),
+      );
+      await cerrado.elegirFiltro(Filtro.media);
+      await cerrado.elegirFiltro(Filtro.ups);
+      expect(cerrado.guardados, 2);
+      cerrado.dispose();
+      expect(cerrado.guardados, 0);
+      // Una foto nueva, con su propio controlador, empieza sin nada.
+      final otra = EditarController(procesamientos, const Foto(ruta: 'b.webp'));
+      await otra.elegirFiltro(Filtro.media);
+      expect(procesamientos.peticiones.last, (
+        ruta: 'b.webp',
+        originalDe: null,
+        filtro: Filtro.media,
+      ));
+      otra.dispose();
+    });
+
+    test(
+      'una respuesta que llega con la pantalla cerrada no se guarda',
+      () async {
+        final otro = EditarController(
+          procesamientos,
+          const Foto(ruta: 'x.webp'),
+        );
+        procesamientos.espera = Completer<void>();
+        final futuro = otro.elegirFiltro(Filtro.ups);
+        otro.dispose();
+        procesamientos.espera!.complete();
+        await futuro;
+        expect(otro.guardados, 0);
+      },
+    );
   });
 
   group('cuando el servidor responde con error', () {

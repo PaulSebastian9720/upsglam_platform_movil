@@ -68,6 +68,19 @@ class ApiService {
     espera: espera * 3,
   );
 
+  /// Envía solo partes de texto como `multipart/form-data`, sin ningún
+  /// archivo: es el formulario de las rutas que aceptan una foto o la
+  /// referencia a una ya subida.
+  Future<Object?> formulario(
+    String metodo,
+    String ruta, {
+    required Map<String, String> campos,
+  }) => _ejecutar(
+    () async =>
+        http.MultipartRequest(metodo, _uri(ruta, null))..fields.addAll(campos),
+    autenticada: true,
+  );
+
   /// Abre un flujo `text/event-stream` (SSE) y devuelve sus líneas, que
   /// siguen llegando hasta que el servidor o la red lo cierran, o hasta que
   /// quien escucha cancela. Solo se espera la respuesta inicial: el flujo no

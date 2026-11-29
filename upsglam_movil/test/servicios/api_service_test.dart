@@ -249,6 +249,37 @@ void main() {
       expect(pedidas.single.body, isNot(contains('name="filtro"')));
     });
   });
+  group('formulario', () {
+    test('envía solo partes de texto como multipart, con el token', () async {
+      final servicio = api((_) => _json(201, {'id': 'x'}));
+      final cuerpo = await servicio.formulario(
+        'POST',
+        '/procesamientos',
+        campos: {'filtro': 'ups', 'originalDe': 'p-1'},
+      );
+      expect(cuerpo, {'id': 'x'});
+      final p = pedidas.single;
+      expect(p.method, 'POST');
+      expect(p.headers['content-type'], startsWith('multipart/form-data'));
+      expect(p.headers['Authorization'], 'Bearer token-1');
+      expect(p.body, contains('name="originalDe"'));
+      expect(p.body, contains('\r\n\r\np-1\r\n'));
+      expect(p.body, contains('\r\n\r\nups\r\n'));
+      expect(p.body, isNot(contains('filename=')));
+    });
+
+    test('un error llega como FalloApi con su código', () async {
+      final servicio = api(
+        (_) => _json(409, {'codigo': 'procesamiento_en_curso'}),
+      );
+      final e = await fallo(
+        () => servicio.formulario('POST', '/procesamientos', campos: {}),
+      );
+      expect(e.estado, 409);
+      expect(e.codigo, 'procesamiento_en_curso');
+    });
+  });
+
   group('abrirEventos', () {
     late List<http.BaseRequest> abiertas;
 

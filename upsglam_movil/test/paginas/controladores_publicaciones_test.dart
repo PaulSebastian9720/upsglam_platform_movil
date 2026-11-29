@@ -368,6 +368,31 @@ void main() {
       expect(control.publicando, isFalse);
     });
 
+    test(
+      'publica el procesamiento del filtro elegido en ese momento',
+      () async {
+        final procesamientos = ProcesamientosFalsos();
+        final editar = EditarController(
+          procesamientos,
+          const Foto(ruta: '/tmp/foto.jpg'),
+        );
+        addTearDown(editar.dispose);
+        await editar.elegirFiltro(Filtro.media);
+        await editar.elegirFiltro(Filtro.ups);
+        // Se vuelve de Publicar a Editar y se elige otra vez el primero.
+        await editar.elegirFiltro(Filtro.media);
+        final control = PublicarController(publicaciones, editar.foto);
+        expect(await control.publicar('a'), ResultadoPublicar.publicada);
+        expect(publicaciones.publicadas.single.procesamientoId, 'n1');
+        expect(procesamientos.peticiones, hasLength(2));
+        // Y si se hubiera dejado el segundo, se publica ese.
+        await editar.elegirFiltro(Filtro.ups);
+        final otro = PublicarController(publicaciones, editar.foto);
+        await otro.publicar('b');
+        expect(publicaciones.publicadas.last.procesamientoId, 'n2');
+      },
+    );
+
     test('sin procesamiento no se envía nada', () async {
       final control = PublicarController(
         publicaciones,

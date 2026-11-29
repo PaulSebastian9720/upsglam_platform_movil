@@ -22,6 +22,8 @@ Future<bool> avisarFiltroFallido(
   if (alerta != null) return AppAlerta.mostrar(context, alerta);
   final mensaje = switch (resultado) {
     ResultadoFiltro.fotoMuyPequena => 'La foto es muy pequeña para este filtro',
+    ResultadoFiltro.enCurso =>
+      'Este filtro ya se está aplicando. Inténtalo en unos segundos',
     ResultadoFiltro.fallo => 'No se pudo aplicar el filtro',
     _ => null,
   };

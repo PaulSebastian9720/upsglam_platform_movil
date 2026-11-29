@@ -45,10 +45,11 @@ void main() {
 
   group('Editar', () {
     late List<Object?> extras;
+    late GoRouter router;
 
     /// Editar sobre la cámara, para ver a dónde lleva Publicar y Atrás.
     Future<void> abrir(WidgetTester tester) async {
-      final router = GoRouter(
+      router = GoRouter(
         initialLocation: '/camara',
         routes: [
           GoRoute(
@@ -65,6 +66,10 @@ void main() {
               extras.add(estado.extra);
               return const Scaffold(body: Text('publicar'));
             },
+          ),
+          GoRoute(
+            path: '/inicio',
+            builder: (_, _) => const Scaffold(body: Text('inicio')),
           ),
         ],
       );
@@ -154,6 +159,103 @@ void main() {
       expect(foto.ruta, 'http://servidor/r/n1.jpg?firma=1');
       expect(foto.filtro, Filtro.nitidez);
       expect(foto.procesamientoId, 'n1');
+    });
+
+    testWidgets('Media, UPS y Media envía dos solicitudes y la tercera muestra '
+        'lo guardado, también tras pasar por Publicar', (tester) async {
+      await abrir(tester);
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UPS'));
+      await tester.pumpAndSettle();
+      // Se pasa a Publicar y se vuelve a Editar para cambiar de filtro.
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      expect(find.text('publicar'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(EditarPage), findsOneWidget);
+      expect(rueda(tester, Filtro.ups).seleccionada, isTrue);
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
+        (ruta: null, originalDe: 'n1', filtro: Filtro.ups),
+      ]);
+      expect(rueda(tester, Filtro.media).seleccionada, isTrue);
+      expect(rueda(tester, Filtro.media).cargando, isFalse);
+      // Publicar lleva el procesamiento del filtro que quedó elegido.
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      expect((extras.last as Foto).procesamientoId, 'n1');
+      expect((extras.last as Foto).filtro, Filtro.media);
+    });
+
+    testWidgets('al publicar, otra foto empieza sin filtros guardados', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      // Publicar cierra todo el flujo y lleva a Inicio.
+      router.go('/inicio');
+      await tester.pumpAndSettle();
+      expect(find.byType(EditarPage), findsNothing);
+      // La siguiente foto parte de cero: sube la imagen, no envía un origen.
+      unawaited(router.push('/editar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
+      ]);
+    });
+
+    testWidgets('salir de Editar descarta los filtros guardados', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Volver a la cámara'));
+      await tester.pumpAndSettle();
+      expect(find.text('cámara'), findsOneWidget);
+      unawaited(router.push('/editar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UPS'));
+      await tester.pumpAndSettle();
+      expect(procesamientos.peticiones.last, (
+        ruta: 'foto.webp',
+        originalDe: null,
+        filtro: Filtro.ups,
+      ));
+    });
+
+    testWidgets('un 409 en curso avisa sin romper la pantalla', (tester) async {
+      await abrir(tester);
+      await tester.tap(find.text('Media'));
+      await tester.pumpAndSettle();
+      procesamientos
+        ..fallo = const FalloApi(estado: 409, codigo: 'procesamiento_en_curso')
+        ..fallosPendientes = 1;
+      await tester.tap(find.text('UPS'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Este filtro ya se está aplicando. Inténtalo en unos segundos',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(AppAlerta), findsNothing);
+      expect(rueda(tester, Filtro.ups).cargando, isFalse);
+      expect(rueda(tester, Filtro.media).seleccionada, isTrue);
+      expect(
+        tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+        isNotNull,
+      );
     });
 
     testWidgets(

@@ -46,14 +46,28 @@ class EditarController extends ChangeNotifier {
 
   bool _cerrado = false;
 
-  /// Elige [filtro]. Original muestra la foto sin procesar; los demás se
-  /// piden al servidor con la foto original y el resultado reemplaza a la
-  /// foto en pantalla. Mientras hay una solicitud en curso, otro toque, sea
-  /// en el mismo filtro o en otro, no envía nada y devuelve nulo.
+  /// Los filtros ya aplicados a esta foto, con su procesamiento. Vive en
+  /// memoria mientras vive el controlador, es decir, durante todo el flujo de
+  /// publicación (Editar, Publicar y la vuelta a Editar), y se descarta al
+  /// publicar, al elegir otra foto o al salir.
+  final _aplicados = <Filtro, Procesamiento>{};
+
+  /// Cuántos filtros hay guardados.
+  @visibleForTesting
+  int get guardados => _aplicados.length;
+
+  /// Elige [filtro]. Original muestra la foto sin procesar; un filtro ya
+  /// aplicado muestra su resultado guardado sin pedir nada; los demás se
+  /// piden al servidor y el resultado reemplaza a la foto en pantalla. Mientras
+  /// hay una solicitud en curso, otro toque, sea en el mismo filtro o en otro,
+  /// no envía nada y devuelve nulo.
+  ///
+  /// El primer filtro sube la foto; desde el segundo se envía solo el id de
+  /// uno de los procesamientos ya aplicados, para que el servidor reutilice su
+  /// original. Si el primero falló, no hay ninguno y se vuelve a subir la foto.
   ///
   /// Si el intento falla, la selección vuelve a la anterior y se devuelve el
-  /// motivo; repetir [elegirFiltro] con el mismo filtro lo reintenta con la
-  /// misma foto.
+  /// motivo; repetir [elegirFiltro] con el mismo filtro lo reintenta.
   Future<ResultadoFiltro?> elegirFiltro(Filtro filtro) async {
     if (_aplicando != null) return null;
     if (filtro == Filtro.original) {
@@ -63,23 +77,24 @@ class EditarController extends ChangeNotifier {
       return ResultadoFiltro.aplicado;
     }
     if (filtro == _foto.filtro && _resultado != null) return null;
+    final guardado = _aplicados[filtro];
+    if (guardado != null) {
+      _mostrar(filtro, guardado);
+      notifyListeners();
+      return ResultadoFiltro.aplicado;
+    }
     _aplicando = filtro;
     notifyListeners();
     try {
-      final procesamiento = await _procesamientos.aplicar(
-        ruta: _original,
-        filtro: filtro,
-      );
-      final url = procesamiento.resultado;
-      if (procesamiento.estado != EstadoProcesamiento.lista || url == null) {
+      final procesamiento = await _pedir(filtro);
+      if (procesamiento.estado != EstadoProcesamiento.lista ||
+          procesamiento.resultado == null) {
         return ResultadoFiltro.fallo;
       }
-      _resultado = procesamiento;
-      _foto = Foto(
-        ruta: url,
-        filtro: filtro,
-        procesamientoId: procesamiento.id,
-      );
+      if (!_cerrado) {
+        _aplicados[filtro] = procesamiento;
+        _mostrar(filtro, procesamiento);
+      }
       return ResultadoFiltro.aplicado;
     } on FalloApi catch (e) {
       return ResultadoFiltro.deFallo(e);
@@ -91,6 +106,35 @@ class EditarController extends ChangeNotifier {
     }
   }
 
+  /// Pide [filtro] al servidor. Con un procesamiento ya aplicado envía su id;
+  /// si el servidor ya no lo encuentra (404), lo guardado no sirve de origen:
+  /// se descarta y se vuelve a subir la foto, una sola vez.
+  Future<Procesamiento> _pedir(Filtro filtro) async {
+    final origen = _aplicados.values.firstOrNull;
+    if (origen == null) {
+      return _procesamientos.aplicar(ruta: _original, filtro: filtro);
+    }
+    try {
+      return await _procesamientos.aplicar(
+        originalDe: origen.id,
+        filtro: filtro,
+      );
+    } on FalloApi catch (e) {
+      if (e.estado != 404) rethrow;
+      _aplicados.clear();
+      return _procesamientos.aplicar(ruta: _original, filtro: filtro);
+    }
+  }
+
+  void _mostrar(Filtro filtro, Procesamiento procesamiento) {
+    _resultado = procesamiento;
+    _foto = Foto(
+      ruta: procesamiento.resultado!,
+      filtro: filtro,
+      procesamientoId: procesamiento.id,
+    );
+  }
+
   void _avisar() {
     if (!_cerrado) notifyListeners();
   }
@@ -98,6 +142,7 @@ class EditarController extends ChangeNotifier {
   @override
   void dispose() {
     _cerrado = true;
+    _aplicados.clear();
     super.dispose();
   }
 }

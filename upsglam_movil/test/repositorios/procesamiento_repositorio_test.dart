@@ -212,6 +212,109 @@ void main() {
     });
   });
 
+  group('aplicar sobre el original de otro procesamiento', () {
+    test('envía originalDe y el filtro, y no la imagen', () async {
+      responder = (_) => _resp(201, _json('p-2'));
+      final p = await repositorio.aplicar(
+        originalDe: 'p-1',
+        filtro: Filtro.nitidez,
+      );
+      final pedida = pedidas.single;
+      expect(pedida.method, 'POST');
+      expect(pedida.url.path, '/api/procesamientos');
+      expect(pedida.headers['Authorization'], 'Bearer token-1');
+      expect(pedida.headers['content-type'], startsWith('multipart/form-data'));
+      expect(pedida.body, contains('name="originalDe"'));
+      expect(pedida.body, contains('\r\n\r\np-1\r\n'));
+      expect(pedida.body, contains('name="filtro"'));
+      expect(pedida.body, contains('\r\n\r\nnitidez\r\n'));
+      expect(pedida.body, isNot(contains('name="imagen"')));
+      expect(pedida.body, isNot(contains('filename=')));
+      expect(p.id, 'p-2');
+    });
+
+    test('con una imagen no envía originalDe', () async {
+      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups);
+      expect(pedidas.single.body, isNot(contains('originalDe')));
+    });
+
+    test('200 con un procesamiento existente es un éxito', () async {
+      responder = (_) => _resp(200, _json('p-1'));
+      final p = await repositorio.aplicar(
+        originalDe: 'p-1',
+        filtro: Filtro.ups,
+      );
+      expect(p.id, 'p-1');
+      expect(p.estado, EstadoProcesamiento.lista);
+      expect(p.resultado, 'http://servidor/r/p-1.jpg?firma=a');
+    });
+
+    test('409 procesamiento_en_curso llega como FalloApi', () async {
+      responder = (_) => _resp(409, {
+        'codigo': 'procesamiento_en_curso',
+        'procesamientoId': 'p-3',
+      });
+      final e = await falla(
+        () => repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.ups),
+      );
+      expect(e.estado, 409);
+      expect(e.codigo, 'procesamiento_en_curso');
+      expect(e.alerta, isNull);
+    });
+
+    test('404 con un origen que no existe llega como FalloApi', () async {
+      responder = (_) => _resp(404, {'codigo': 'no_encontrado'});
+      final e = await falla(
+        () => repositorio.aplicar(originalDe: 'x', filtro: Filtro.ups),
+      );
+      expect(e.estado, 404);
+      expect(e.codigo, 'no_encontrado');
+    });
+
+    test('ante un 401 renueva y repite con el mismo origen', () async {
+      var llamadas = 0;
+      responder = (_) => ++llamadas == 1
+          ? _resp(401, {'codigo': 'no_autenticado'})
+          : _resp(201, _json('p-2'));
+      await repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.sobel);
+      expect(pedidas, hasLength(2));
+      expect(pedidas.last.headers['Authorization'], 'Bearer token-2');
+      expect(pedidas.last.body, contains('\r\n\r\np-1\r\n'));
+      expect(pedidas.last.body, contains('\r\n\r\nsobel\r\n'));
+    });
+
+    test('avisa a quien escucha, también cuando falla', () async {
+      var avisos = 0;
+      repositorio.cambios.addListener(() => avisos++);
+      await repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.ups);
+      responder = (_) => _resp(409, {'codigo': 'procesamiento_en_curso'});
+      await falla(
+        () => repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.ups),
+      );
+      expect(avisos, 2);
+    });
+
+    test('se envía la imagen o el origen, uno solo', () async {
+      expect(
+        () => repositorio.aplicar(filtro: Filtro.ups),
+        throwsArgumentError,
+      );
+      expect(
+        () => repositorio.aplicar(
+          ruta: foto.path,
+          originalDe: 'p-1',
+          filtro: Filtro.ups,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.original),
+        throwsArgumentError,
+      );
+      expect(pedidas, isEmpty);
+    });
+  });
+
   group('historial', () {
     test('pide GET /historial sin cursor la primera vez', () async {
       responder = (_) => _resp(200, {

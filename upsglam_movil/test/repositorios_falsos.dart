@@ -193,7 +193,16 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
   /// Si no es nulo, el guardado falla con él.
   Object? falloGuardado;
   Completer<void>? espera;
-  final aplicados = <({String ruta, Filtro filtro})>[];
+
+  /// Cada solicitud de aplicar, con la foto que subió o el procesamiento de
+  /// origen que indicó.
+  final peticiones = <({String? ruta, String? originalDe, Filtro filtro})>[];
+
+  /// Las solicitudes con su foto subida (nula si se indicó un origen).
+  List<({String? ruta, Filtro filtro})> get aplicados => [
+    for (final p in peticiones) (ruta: p.ruta, filtro: p.filtro),
+  ];
+
   final guardados = <String>[];
   final reintentados = <String>[];
   final paginas = <String?>[];
@@ -205,16 +214,24 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
 
   @override
   Future<Procesamiento> aplicar({
-    required String ruta,
+    String? ruta,
+    String? originalDe,
     required Filtro filtro,
   }) async {
-    aplicados.add((ruta: ruta, filtro: filtro));
+    peticiones.add((ruta: ruta, originalDe: originalDe, filtro: filtro));
     try {
       await espera?.future;
       if (errorInesperado != null) throw errorInesperado!;
       if (fallo != null && (fallosPendientes ?? 1) > 0) {
         if (fallosPendientes != null) fallosPendientes = fallosPendientes! - 1;
         throw fallo!;
+      }
+      // Como el servidor: el origen debe ser uno propio y terminado.
+      if (originalDe != null &&
+          !historialLista.any(
+            (p) => p.id == originalDe && p.estado == EstadoProcesamiento.lista,
+          )) {
+        throw const FalloApi(estado: 404, codigo: 'no_encontrado');
       }
       final nuevo = procesamientoLista('n${++_siguiente}', filtro: filtro);
       historialLista.insert(0, nuevo);

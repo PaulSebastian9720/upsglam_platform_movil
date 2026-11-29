@@ -25,7 +25,7 @@ Algunas alertas no avisan de un error, sino que piden confirmar una acción ante
 - Eliminar una publicación sigue pidiendo confirmación con `eliminarPublicacion`.
 
 ## Aplicar un filtro
-Al tocar una rueda en Editar, la foto original se envía al servidor y la rueda muestra el indicador de espera hasta que llega el resultado. Mientras tanto, Publicar queda inactivo y los demás toques sobre las ruedas no envían nada, de modo que un doble toque envía una sola solicitud. Si el servidor responde con error, la selección vuelve a la que había antes y se avisa así:
+Al tocar una rueda en Editar cuyo filtro aún no se aplicó a la foto, la solicitud se envía al servidor ([08](08-datos-y-cache.md#caché-de-la-edición)) y la rueda muestra el indicador de espera hasta que llega el resultado. Mientras tanto, Publicar queda inactivo y los demás toques sobre las ruedas no envían nada, de modo que un doble toque envía una sola solicitud. Si el servidor responde con error, la selección vuelve a la que había antes y se avisa así:
 
 | Respuesta | Aviso | Acción |
 |---|---|---|
@@ -34,6 +34,7 @@ Al tocar una rueda en Editar, la foto original se envía al servidor y la rueda 
 | Sin red o tiempo agotado | `sinConexion` | Igual que el anterior |
 | 415 | `archivoNoValido` | Elegir otra vuelve a la cámara |
 | 413 | `fotoMuyGrande` | Elegir otra vuelve a la cámara |
+| 409 con `procesamiento_en_curso` | Mensaje breve «Este filtro ya se está aplicando. Inténtalo en unos segundos», sin botones | |
 | 422 con `imagen_muy_pequena` | Mensaje breve «La foto es muy pequeña para este filtro», sin botones | |
 | Otros códigos | Mensaje breve «No se pudo aplicar el filtro», sin botones | |
 

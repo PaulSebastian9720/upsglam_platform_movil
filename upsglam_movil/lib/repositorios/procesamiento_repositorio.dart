@@ -21,12 +21,20 @@ class ProcesamientoRepositorio {
   Listenable get cambios => _cambios;
   final _cambios = _Aviso();
 
-  /// Pide al servidor aplicar [filtro] a la foto de [ruta] y espera a que
-  /// termine. Los parámetros del filtro no se envían: el servidor usa los
-  /// valores por defecto y los devuelve en `parametros`. Si el servidor
-  /// responde con error, el intento queda en el historial como fallido.
+  /// Pide al servidor aplicar [filtro] y espera a que termine. La foto se
+  /// indica de una de dos formas, nunca de las dos: [ruta] sube la imagen del
+  /// teléfono; [originalDe] es el id de un procesamiento propio ya terminado
+  /// de esa misma foto, cuyo original el servidor reutiliza sin que la imagen
+  /// vuelva a viajar. Si ya existe un procesamiento con ese original, ese
+  /// filtro y esos parámetros, el servidor lo devuelve (200) en lugar de crear
+  /// otro.
+  ///
+  /// Los parámetros del filtro no se envían: el servidor usa los valores por
+  /// defecto y los devuelve en `parametros`. Si el servidor responde con
+  /// error, el intento queda en el historial como fallido.
   Future<Procesamiento> aplicar({
-    required String ruta,
+    String? ruta,
+    String? originalDe,
     required Filtro filtro,
   }) async {
     final codigo = filtro.codigo;
@@ -37,15 +45,27 @@ class ProcesamientoRepositorio {
         'No es un filtro del servidor',
       );
     }
+    if ((ruta == null) == (originalDe == null)) {
+      throw ArgumentError(
+        'Se envía la foto (ruta) o el procesamiento de origen (originalDe), '
+        'uno solo',
+      );
+    }
     try {
       return Procesamiento.deJson(
-        await _api.subir(
-          'POST',
-          '/procesamientos',
-          campo: 'imagen',
-          archivo: ruta,
-          campos: {'filtro': codigo},
-        ),
+        ruta != null
+            ? await _api.subir(
+                'POST',
+                '/procesamientos',
+                campo: 'imagen',
+                archivo: ruta,
+                campos: {'filtro': codigo},
+              )
+            : await _api.formulario(
+                'POST',
+                '/procesamientos',
+                campos: {'filtro': codigo, 'originalDe': ?originalDe},
+              ),
       );
     } finally {
       // También un intento fallido queda en el historial.
