@@ -68,6 +68,56 @@ class ApiService {
     espera: espera * 3,
   );
 
+  /// Abre un flujo `text/event-stream` (SSE) y devuelve sus líneas, que
+  /// siguen llegando hasta que el servidor o la red lo cierran, o hasta que
+  /// quien escucha cancela. Solo se espera la respuesta inicial: el flujo no
+  /// tiene tiempo máximo, porque no hay un fin previsto.
+  ///
+  /// Como en las demás rutas, un 401 renueva la sesión una vez y repite la
+  /// petición una vez; si vuelve a fallar, cierra la sesión.
+  Future<Stream<String>> abrirEventos(String ruta) async {
+    var respuesta = await _abrirFlujo(ruta);
+    if (respuesta.statusCode == 401) {
+      await respuesta.stream.drain<void>();
+      final renovada = await _sesion.renovar();
+      if (renovada) respuesta = await _abrirFlujo(ruta);
+      if (!renovada || respuesta.statusCode == 401) {
+        await _sesion.cerrarSesion();
+        throw const FalloApi(estado: 401, codigo: 'no_autenticado');
+      }
+    }
+    if (respuesta.statusCode < 200 || respuesta.statusCode >= 300) {
+      throw _convertir(
+        await _conRed(() => http.Response.fromStream(respuesta)),
+      );
+    }
+    return respuesta.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+  }
+
+  Future<http.StreamedResponse> _abrirFlujo(String ruta) async {
+    final peticion = http.Request('GET', _uri(ruta, null))
+      ..headers['Accept'] = 'text/event-stream';
+    final token = await _sesion.token();
+    if (token != null) peticion.headers['Authorization'] = 'Bearer $token';
+    return _conRed(() => _cliente.send(peticion));
+  }
+
+  /// Convierte los fallos de la red en [FalloApi] sin conexión, y también la
+  /// espera agotada.
+  Future<T> _conRed<T>(Future<T> Function() operacion) async {
+    try {
+      return await operacion().timeout(espera);
+    } on TimeoutException {
+      throw const FalloApi(alerta: TipoAlerta.sinConexion);
+    } on SocketException {
+      throw const FalloApi(alerta: TipoAlerta.sinConexion);
+    } on http.ClientException {
+      throw const FalloApi(alerta: TipoAlerta.sinConexion);
+    }
+  }
+
   Uri _uri(String ruta, Map<String, String>? consulta) =>
       Uri.parse('$_urlBase$ruta').replace(queryParameters: consulta);
 

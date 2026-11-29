@@ -12,7 +12,7 @@ lib/
   tema/                  app_theme.dart (único lugar de colores y medidas) y tema_controller.dart (modo elegido)
   rutas/                 navegación
   modelos/               un archivo por modelo: perfil, autor, pagina, publicacion, comentario, procesamiento, filtro, foto
-  servicios/             un archivo por servicio: camara, galeria (selector y guardado en la galería), imagen, descarga, preferencias; sesion/ (SesionService) y api/ (ApiService) en carpetas propias
+  servicios/             un archivo por servicio: camara, galeria (selector y guardado en la galería), imagen, descarga, preferencias, eventos (tiempo real); sesion/ (SesionService) y api/ (ApiService) en carpetas propias
   repositorios/          un archivo por dato: sesion, publicaciones, comentarios, perfil, procesamiento, seguidos, fotos
   componentes/           un archivo por pieza reutilizable en dos o más páginas
   paginas/<pagina>/      la página, su controlador y sus piezas propias
@@ -29,7 +29,7 @@ assets/  logo/ iconos/ iconos_aplicacion/ imagenes/filtros/ imagenes/login/ fuen
 | Servicio | `api_service.dart` | Envuelve una sola cosa externa, sin estado de pantalla | Decidir qué se muestra |
 | Modelo | `publicacion.dart` | Datos inmutables | Llamar a nada |
 
-- Cada archivo contiene una sola clase pública. `componentes/`, `servicios/`, `modelos/` y `repositorios/` contienen archivos sueltos; solo las páginas tienen carpeta propia. Los archivos se nombran en `snake_case` y las clases en `PascalCase`.
+- Cada archivo contiene una sola clase pública, salvo una jerarquía sellada (como los eventos de tiempo real), que debe ir completa en un solo archivo. `componentes/`, `servicios/`, `modelos/` y `repositorios/` contienen archivos sueltos; solo las páginas tienen carpeta propia. Los archivos se nombran en `snake_case` y las clases en `PascalCase`.
 - Los imports son absolutos desde la raíz del paquete, por ejemplo `import 'package:upsglam_movil/tema/app_theme.dart';`. No se usan rutas relativas (`../`); el analizador lo exige con `always_use_package_imports`.
 - Las dependencias se inyectan con `provider`, como recomienda la guía. No se usan variables globales ni singletons.
 - Las dependencias van en un solo sentido: página → controlador → repositorio → servicio.

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:upsglam_movil/componentes/lista_paginada.dart';
-import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/perfil_repositorio.dart';
@@ -16,11 +16,13 @@ import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 class InicioController extends ChangeNotifier {
   InicioController(this._publicaciones, this._perfil, this._seguidos) {
     _publicaciones.cambios.addListener(recargar);
-    _meGustas = _publicaciones.meGustas.listen(_alCambiarMeGusta);
+    _contadores = _publicaciones.contadores.listen(_alCambiarContadores);
+    _reconectado = _publicaciones.reconectado.listen((_) => recargar());
     cargarSeguidos();
   }
 
-  late final StreamSubscription<EstadoMeGusta> _meGustas;
+  late final StreamSubscription<CambioPublicacion> _contadores;
+  late final StreamSubscription<void> _reconectado;
 
   final PublicacionesRepositorio _publicaciones;
   final PerfilRepositorio _perfil;
@@ -34,9 +36,10 @@ class InicioController extends ChangeNotifier {
   /// Las publicaciones que cambiaron desde que se cargó la lista, por id.
   final _cambiadas = <String, Publicacion>{};
 
-  /// El último me gusta confirmado por el servidor para cada publicación,
-  /// cuando lo dio o quitó otra pantalla, por ejemplo Ver publicación.
-  final _desdeOtras = <String, EstadoMeGusta>{};
+  /// Lo último que cambió en los contadores de cada publicación por algo que
+  /// no se hizo desde esta pantalla: un me gusta dado en Ver publicación o un
+  /// cambio de otra persona en tiempo real.
+  final _desdeOtras = <String, CambioPublicacion>{};
 
   /// Publicaciones con un me gusta en camino: un segundo toque no envía otro.
   final _enviando = <String>{};
@@ -52,29 +55,29 @@ class InicioController extends ChangeNotifier {
   Publicacion visible(Publicacion publicacion) {
     final propia = _cambiadas[publicacion.id];
     if (propia != null) return propia;
-    final estado = _desdeOtras[publicacion.id];
-    return estado == null
-        ? publicacion
-        : publicacion.copyWith(
-            meGusta: estado.meGusta,
-            meGustaMio: estado.meGustaMio,
-          );
+    final cambio = _desdeOtras[publicacion.id];
+    return cambio == null ? publicacion : cambio.aplicar(publicacion);
   }
 
-  /// Un me gusta confirmado desde otra pantalla se refleja aquí sin volver
-  /// a pedir la lista. Los de esta pantalla ya se anotan al responder.
-  void _alCambiarMeGusta(EstadoMeGusta estado) {
-    if (_enviando.contains(estado.publicacionId)) return;
+  /// Un cambio de los contadores que viene de otra pantalla o del tiempo
+  /// real se refleja aquí sin volver a pedir la lista. Los me gusta de esta
+  /// pantalla ya se anotan al responder el servidor; mientras uno está en
+  /// camino, lo que llegue sobre esa publicación se ignora, porque el total
+  /// de la respuesta es el último.
+  void _alCambiarContadores(CambioPublicacion cambio) {
+    final id = cambio.publicacionId;
+    final propio = cambio.meGusta != null || cambio.meGustaMio != null;
+    final sinMeGusta = CambioPublicacion(
+      publicacionId: id,
+      comentarios: cambio.comentarios,
+    );
+    final aplicado = _enviando.contains(id) && propio ? sinMeGusta : cambio;
     _cambiar(() {
-      _desdeOtras[estado.publicacionId] = estado;
-      // Lo que se anotó antes de esta pantalla queda viejo.
-      final propia = _cambiadas[estado.publicacionId];
-      if (propia != null) {
-        _cambiadas[estado.publicacionId] = propia.copyWith(
-          meGusta: estado.meGusta,
-          meGustaMio: estado.meGustaMio,
-        );
-      }
+      final previo = _desdeOtras[id];
+      _desdeOtras[id] = previo == null ? aplicado : previo.mezclar(aplicado);
+      // Lo que se anotó antes desde esta pantalla queda viejo.
+      final anotada = _cambiadas[id];
+      if (anotada != null) _cambiadas[id] = aplicado.aplicar(anotada);
     });
   }
 
@@ -166,7 +169,8 @@ class InicioController extends ChangeNotifier {
   @override
   void dispose() {
     _publicaciones.cambios.removeListener(recargar);
-    unawaited(_meGustas.cancel());
+    unawaited(_contadores.cancel());
+    unawaited(_reconectado.cancel());
     _viva = false;
     super.dispose();
   }

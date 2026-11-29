@@ -12,6 +12,7 @@ import 'package:upsglam_movil/repositorios/seguidos_repositorio.dart';
 import 'package:upsglam_movil/repositorios/sesion_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
 import 'package:upsglam_movil/servicios/descarga_service.dart';
+import 'package:upsglam_movil/servicios/eventos_service.dart';
 import 'package:upsglam_movil/servicios/galeria_service.dart';
 import 'package:upsglam_movil/servicios/preferencias_service.dart';
 import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
@@ -34,6 +35,9 @@ Future<void> main() async {
   // pantalla.
   final sesion = await SesionService.iniciar();
   final api = ApiService(sesion);
+  // Los eventos en tiempo real se reciben mientras hay sesión: la conexión se
+  // abre al entrar y se cierra al salir.
+  final eventos = EventosService(api, sesion)..vincular();
   runApp(
     UpsGlamApp(
       sesion: SesionRepositorio(sesion, api),
@@ -44,8 +48,8 @@ Future<void> main() async {
         DescargaService(),
         GaleriaService(),
       ),
-      publicaciones: PublicacionesRepositorio(api),
-      comentarios: ComentariosRepositorio(api),
+      publicaciones: PublicacionesRepositorio(api, eventos: eventos),
+      comentarios: ComentariosRepositorio(api, eventos: eventos),
       tema: tema,
     ),
   );

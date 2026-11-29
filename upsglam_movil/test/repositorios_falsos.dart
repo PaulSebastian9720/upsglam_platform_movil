@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:upsglam_movil/modelos/autor.dart';
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
 import 'package:upsglam_movil/modelos/comentario.dart';
 import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
@@ -321,13 +323,23 @@ class PublicacionesFalsas implements PublicacionesRepositorio {
   final actualizadas = <({String id, String? texto, bool? privada})>[];
   final eliminadas = <String>[];
   final _cambios = _Aviso();
-  final _meGustas = StreamController<EstadoMeGusta>.broadcast();
+  final _contadores = StreamController<CambioPublicacion>.broadcast();
+  final _reconectado = StreamController<void>.broadcast();
 
   @override
   Listenable get cambios => _cambios;
 
   @override
-  Stream<EstadoMeGusta> get meGustas => _meGustas.stream;
+  Stream<CambioPublicacion> get contadores => _contadores.stream;
+
+  @override
+  Stream<void> get reconectado => _reconectado.stream;
+
+  /// Simula un cambio de contadores que llega en tiempo real.
+  void emitir(CambioPublicacion cambio) => _contadores.add(cambio);
+
+  /// Simula que la conexión de tiempo real se restableció tras un corte.
+  void reconectar() => _reconectado.add(null);
 
   @override
   Future<Publicacion> publicar({
@@ -412,7 +424,7 @@ class PublicacionesFalsas implements PublicacionesRepositorio {
       meGusta: total,
       meGustaMio: darMeGusta,
     );
-    _meGustas.add(estado);
+    _contadores.add(CambioPublicacion.deEstado(estado));
     return estado;
   }
 
@@ -486,6 +498,20 @@ class ComentariosFalsos implements ComentariosRepositorio {
   final enviados = <String>[];
   final eliminados = <String>[];
   int _siguiente = 0;
+  final _eventos = StreamController<EventoComentario>.broadcast();
+  final _reconectado = StreamController<void>.broadcast();
+
+  @override
+  Stream<EventoComentario> get eventos => _eventos.stream;
+
+  @override
+  Stream<void> get reconectado => _reconectado.stream;
+
+  /// Simula un comentario nuevo o eliminado que llega en tiempo real.
+  void emitir(EventoComentario evento) => _eventos.add(evento);
+
+  /// Simula que la conexión de tiempo real se restableció tras un corte.
+  void reconectar() => _reconectado.add(null);
 
   @override
   Future<Pagina<Comentario>> dePublicacion(

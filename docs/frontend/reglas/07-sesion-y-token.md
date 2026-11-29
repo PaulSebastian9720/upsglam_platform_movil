@@ -1,6 +1,6 @@
 # Sesión y token
 
-**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Leen del backend el perfil propio, Editar perfil (incluido el avatar), el perfil de otras personas, los seguidores, el procesamiento de fotos, el historial, Inicio, las publicaciones, los me gusta y los comentarios. La aplicación ya no usa datos de prueba en memoria.
+**Estado:** implementado para iniciar sesión, crear la cuenta, cerrar la sesión, redirigir las rutas y renovar el token ante un 401. Leen del backend el perfil propio, Editar perfil (incluido el avatar), el perfil de otras personas, los seguidores, el procesamiento de fotos, el historial, Inicio, las publicaciones, los me gusta y los comentarios, y los cambios de me gusta y comentarios llegan en tiempo real mientras hay sesión. La aplicación ya no usa datos de prueba en memoria.
 
 Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, solo `SesionService` lo lee y solo `ApiService` lo envía.
 
@@ -11,7 +11,8 @@ Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, so
 | Iniciar sesión, crear cuenta y cerrar sesión desde una página | Su controlador, mediante `SesionRepositorio` (`lib/repositorios/`) |
 | Llamar al backend | Un repositorio, que usa `ApiService` (`lib/servicios/api/`) |
 | Acceder al token directamente | No está permitido fuera de los dos servicios |
-| Reaccionar al inicio o cierre de sesión | Las rutas redirigen automáticamente |
+| Reaccionar al inicio o cierre de sesión | Las rutas redirigen automáticamente; `EventosService` abre y cierra la conexión de eventos |
+| Recibir eventos en tiempo real | `EventosService` (`lib/servicios/eventos_service.dart`), que abre la conexión mediante `ApiService.abrirEventos` y no lee el token |
 
 ## Almacenamiento
 - `supabase_flutter` guarda la sesión por defecto en Shared Preferences y permite reemplazarlo con una implementación propia de `LocalStorage` ([fuente](https://pub.dev/packages/supabase_flutter)).
@@ -23,7 +24,8 @@ Supabase crea y renueva el token. El token se guarda cifrado en el teléfono, so
 2. **Rutas:** sin sesión, se redirige a `/login`; con sesión, se sale de login y registro. Los cambios se detectan con `onAuthStateChange` y avisan al router mediante `RefrescoSesion`. Ninguna página navega por su cuenta al abrir o cerrar la sesión.
 3. **Petición:** `ApiService` agrega la cabecera `Authorization: Bearer`.
 4. **Respuesta 401:** se renueva el token una vez y se repite la petición una vez. Si la renovación o la repetición fallan, se cierra la sesión. Las rutas públicas del backend se envían sin token y no activan este flujo.
-5. **Cierre de sesión:** se borra el token y las rutas llevan a login. **No implementado:** borrar el caché y el estado de los repositorios, porque aún no existen.
+5. **Eventos en tiempo real:** al haber sesión, `EventosService` abre `GET /eventos` con la cabecera `Authorization: Bearer` (misma regla del 401). El backend no cierra la conexión cuando el token caduca; cada reconexión pide un token vigente. Ver [tiempo real](08-datos-y-cache.md#tiempo-real).
+6. **Cierre de sesión:** se borra el token, se cierra la conexión de eventos y las rutas llevan a login. Lo mismo ocurre cuando la sesión se cierra por un 401 que no se pudo renovar. **No implementado:** borrar el caché y el estado de los repositorios, porque aún no existen.
 
 ## Restricciones
 - No se guarda la contraseña. El token no se guarda en Shared Preferences, en el caché, en modelos ni en registros.

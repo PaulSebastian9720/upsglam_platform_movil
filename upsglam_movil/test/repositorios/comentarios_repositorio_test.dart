@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/repositorios/comentarios_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
 
+import '../servicios/eventos_service_falso.dart';
 import '../servicios/sesion_service_falso.dart';
 
 Map<String, Object?> _comentario(String id, {String texto = 'Muy buena'}) => {
@@ -172,6 +174,54 @@ void main() {
     test('uno que ya no existe es un 404', () async {
       responder = (_) => _json(404, {'codigo': 'no_encontrado'});
       expect((await falla(() => repositorio().eliminar('c1'))).estado, 404);
+    });
+  });
+  group('tiempo real', () {
+    late EventosServiceFalso eventos;
+    late ComentariosRepositorio repo;
+
+    setUp(() {
+      eventos = EventosServiceFalso();
+      repo = ComentariosRepositorio(
+        ApiService(
+          sesion,
+          urlBase: 'http://servidor/api',
+          cliente: MockClient((_) async => http.Response('', 500)),
+        ),
+        eventos: eventos,
+      );
+    });
+
+    Future<void> pasar() => Future<void>.delayed(Duration.zero);
+
+    test(
+      'entrega los comentarios nuevos y eliminados, no los me gusta',
+      () async {
+        final recibidos = <EventoComentario>[];
+        repo.eventos.listen(recibidos.add);
+        eventos.emitir(const MeGustaRemoto('p1', 3));
+        eventos.emitir(const ComentarioEliminadoRemoto('p1', 1, 'c1'));
+        await pasar();
+        expect(recibidos, hasLength(1));
+        expect(recibidos.single, isA<ComentarioEliminadoRemoto>());
+        expect(recibidos.single.comentarios, 1);
+      },
+    );
+
+    test('reenvía el aviso de reconexión', () async {
+      var avisos = 0;
+      repo.reconectado.listen((_) => avisos++);
+      eventos.reconectar();
+      await pasar();
+      expect(avisos, 1);
+    });
+
+    test('sin servicio de eventos no hay nada que escuchar', () async {
+      final sola = ComentariosRepositorio(
+        ApiService(sesion, urlBase: 'http://servidor/api'),
+      );
+      expect(await sola.eventos.isEmpty, isTrue);
+      expect(await sola.reconectado.isEmpty, isTrue);
     });
   });
 }

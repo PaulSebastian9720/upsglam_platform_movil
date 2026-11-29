@@ -1,6 +1,6 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. El tiempo real de los me gusta y los comentarios **No está implementado**: los contadores se actualizan al volver a pedir los datos. El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter.
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
@@ -83,9 +83,27 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 - **Inicio.** `GET /publicaciones`, 10 por página. Solo trae las públicas, también para su autor; las privadas se ven en el perfil propio.
 - **Perfil propio, perfil de otra persona y Mis publicaciones.** `GET /usuarios/{id}/publicaciones`, 18 por página, en una cuadrícula de 3 columnas. Las privadas solo aparecen en las de la propia cuenta.
 - **Ver, editar y eliminar.** `GET`, `PATCH` y `DELETE /publicaciones/{id}`. Guardar en Editar publicación envía en una sola petición solo lo que cambió (texto, privacidad o ambos); un texto vacío borra el anterior. Cambiar la privacidad desde la cuadrícula de Mis publicaciones se ve al instante y se deshace si falla. Editar o eliminar vuelve a pedir Inicio, el perfil y Mis publicaciones.
-- **Me gusta.** `PUT` y `DELETE /publicaciones/{id}/me-gusta`, idempotentes; responden `meGusta` y `meGustaMio`. El repositorio publica cada me gusta confirmado en `meGustas`, y Inicio lo aplica a su tarjeta, de modo que un me gusta dado desde Ver publicación se ve al volver a Inicio sin volver a pedir la lista.
+- **Me gusta.** `PUT` y `DELETE /publicaciones/{id}/me-gusta`, idempotentes; responden `meGusta` y `meGustaMio`. El repositorio publica cada me gusta confirmado en `contadores`, y Inicio lo aplica a su tarjeta, de modo que un me gusta dado desde Ver publicación se ve al volver a Inicio sin volver a pedir la lista.
 - **Comentarios.** `GET /publicaciones/{id}/comentarios`, 20 por página, del más antiguo al más nuevo; `POST` con `texto` (de 1 a 300 caracteres). Un comentario propio nuevo se muestra al final de la lista, junto al campo de escribir, y si el servidor lo rechaza o no hay conexión, el texto se conserva y se avisa con «No se pudo enviar el comentario» en rojo sobre el campo de escribir, dentro de la hoja (un aviso de la pantalla de atrás quedaría tapado por ella); el aviso desaparece al editar el texto o al enviar de nuevo. La aplicación no ofrece eliminar comentarios: `DELETE /comentarios/{id}` está en el repositorio, pero la pantalla **Pendiente de definición**.
 - Las publicaciones traen `imagenClave`, que se usa como clave de caché de la foto igual que en el historial.
+
+## Tiempo real
+`GET /eventos` es un flujo de eventos del servidor (`text/event-stream`) que avisa los cambios de me gusta y de comentarios de las publicaciones que la persona puede ver, también los propios. Las rutas y los campos son los del [contrato del backend](../../backend/api.md#10-tiempo-real).
+
+`EventosService` (`lib/servicios/eventos_service.dart`) mantiene la conexión mientras hay sesión y la cierra al cerrarla ([07](07-sesion-y-token.md#flujo)); el flujo y el token pasan por `ApiService.abrirEventos`.
+
+| Evento | Datos | Efecto en la aplicación |
+|---|---|---|
+| `me_gusta` | `publicacionId`, `meGusta` | Cambia el total de la tarjeta en Inicio y en Ver publicación. El evento no dice si el me gusta es mío, así que cada pantalla conserva el suyo |
+| `comentario_nuevo` | `publicacionId`, `comentarios`, `comentario` | Cambia el número de comentarios de la tarjeta; si la hoja de esa publicación está abierta, el comentario aparece al final |
+| `comentario_eliminado` | `publicacionId`, `comentarios`, `comentarioId` | Cambia el número de comentarios; si la hoja está abierta, el comentario desaparece |
+
+- Los repositorios entregan los cambios: `PublicacionesRepositorio.contadores` (me gusta confirmados por el servidor y eventos, con los totales que cambiaron) y `ComentariosRepositorio.eventos` (comentarios nuevos y eliminados). Los controladores de Inicio, Ver publicación y Comentarios los aplican; ninguna pantalla abre la conexión por su cuenta.
+- El número que trae el evento es el total del servidor; la aplicación nunca suma ni resta por su cuenta. Mientras un me gusta propio está en camino, los totales de me gusta que lleguen sobre esa publicación se ignoran, porque el de la respuesta es el último.
+- Quien comenta también recibe su propio evento. Cada comentario se muestra una sola vez: la hoja descarta por id los que ya mostró por la respuesta de enviar, por el evento o por una página, y un comentario eliminado no vuelve a mostrarse aunque otra página lo traiga. Si, al eliminarse comentarios, no queda ninguno visible, la hoja vuelve a mostrar «Aún no hay comentarios. Escribe el primero.»; y si llega un comentario a una hoja vacía, el aviso se quita y el comentario se ve.
+- Un evento desconocido o mal formado se ignora; los demás siguen llegando.
+- **Reconexión.** Si la conexión se cierra o falla, se vuelve a abrir con una espera creciente: 1, 2, 4, 8 y 16 segundos, y después 30 como máximo. La espera vuelve a empezar cuando el servidor confirma la conexión (`: conectado`). Una conexión que no recibe nada durante 70 segundos, más del doble del mantenimiento de 25 segundos del servidor, se da por perdida y se reabre. Un 401 se trata como en las demás rutas: se renueva el token una vez y, si no se puede, se cierra la sesión.
+- **Datos perdidos.** El servidor no reenvía lo ocurrido mientras no hubo conexión. Cuando la conexión se restablece tras un corte, Inicio vuelve a pedir su lista, Ver publicación vuelve a pedir la publicación y la hoja de comentarios vuelve a pedir la primera página y descarta lo recibido por eventos. La primera conexión de la sesión no recarga nada.
 
 ## Procesamiento e historial
 `ProcesamientoRepositorio` es la única fuente de ambos:

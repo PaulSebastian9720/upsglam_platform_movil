@@ -56,6 +56,15 @@ class _ComentariosVistaState extends State<_ComentariosVista> {
   Widget build(BuildContext context) {
     final control = context.watch<ComentariosController>();
     final alFinal = control.alFinal;
+    // Los comentarios que llegan sin una página se muestran al final de la
+    // lista. Con la primera página vacía, ella ocupa todo el espacio libre y
+    // los dejaría fuera de la pantalla, así que van antes; la clave conserva
+    // el estado de la lista al cambiar de lugar.
+    final nuevos = SliverList.builder(
+      key: const ValueKey('nuevos'),
+      itemCount: alFinal.length,
+      itemBuilder: (_, i) => _Fila(comentario: alFinal[i]),
+    );
     return Padding(
       // El campo de escribir sube con el teclado.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -81,7 +90,19 @@ class _ComentariosVistaState extends State<_ComentariosVista> {
                         alCerrar: () => Navigator.maybePop(context),
                       ),
                     ),
+                    // Antes de la lista: con cero elementos ella ocupa el resto
+                    // del espacio y dejaría este aviso fuera de la pantalla.
+                    if (control.sinComentarios)
+                      const SliverToBoxAdapter(
+                        key: ValueKey('vacio'),
+                        child: EstadoVacio(
+                          mensaje:
+                              'Aún no hay comentarios. Escribe el primero.',
+                        ),
+                      ),
+                    if (control.primeraVacia) nuevos,
                     ListaPaginada<Comentario>(
+                      key: const ValueKey('lista'),
                       enSliver: true,
                       control: control.control,
                       cargarPagina: control.pagina,
@@ -90,24 +111,20 @@ class _ComentariosVistaState extends State<_ComentariosVista> {
                         padding: EdgeInsets.all(AppEspacio.xl),
                         child: Center(child: CircularProgressIndicator()),
                       ),
-                      // Con un comentario mío ya publicado no está vacía.
-                      vacia: (_) => alFinal.isEmpty
-                          ? const EstadoVacio(
-                              mensaje:
-                                  'Aún no hay comentarios. Escribe el primero.',
-                            )
-                          : const SizedBox.shrink(),
+                      // El aviso de lista vacía lo decide el controlador, que
+                      // descuenta los comentarios eliminados y cuenta los que
+                      // llegan en tiempo real.
+                      vacia: (_) => const SizedBox.shrink(),
                       fallo: (_, reintentar) => EstadoVacio(
                         mensaje: 'No se pudieron cargar los comentarios',
                         accion: 'Reintentar',
                         alPulsar: reintentar,
                       ),
-                      construir: (_, c) => _Fila(comentario: c),
+                      construir: (_, c) => control.eliminado(c)
+                          ? const SizedBox.shrink()
+                          : _Fila(comentario: c),
                     ),
-                    SliverList.builder(
-                      itemCount: alFinal.length,
-                      itemBuilder: (_, i) => _Fila(comentario: alFinal[i]),
-                    ),
+                    if (!control.primeraVacia) nuevos,
                   ],
                 ),
               ),

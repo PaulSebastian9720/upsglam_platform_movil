@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:upsglam_movil/modelos/fallo_sesion.dart';
 import 'package:upsglam_movil/servicios/sesion/sesion_service.dart';
 
@@ -22,8 +24,16 @@ class SesionServiceFalso implements SesionService {
   @override
   String? get usuarioId => haySesion ? usuario : null;
 
+  final _cambios = StreamController<bool>.broadcast();
+
   @override
-  Stream<bool> get cambios => const Stream.empty();
+  Stream<bool> get cambios => _cambios.stream;
+
+  /// Simula que la sesión se abre o se cierra desde fuera.
+  void emitir({required bool haySesion}) {
+    tokenActual = haySesion ? 'token-1' : null;
+    _cambios.add(haySesion);
+  }
 
   @override
   Future<String?> token() async => tokenActual;
@@ -60,5 +70,6 @@ class SesionServiceFalso implements SesionService {
   Future<void> cerrarSesion() async {
     cierres++;
     tokenActual = null;
+    _cambios.add(false);
   }
 }

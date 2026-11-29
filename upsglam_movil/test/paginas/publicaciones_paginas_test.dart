@@ -8,6 +8,8 @@ import 'package:provider/provider.dart';
 import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/componentes/tarjeta_publicacion.dart';
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
+import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
@@ -187,6 +189,203 @@ void main() {
         find.textContaining('Foto nueva', findRichText: true),
         findsOneWidget,
       );
+    });
+  });
+
+  group('Tiempo real', () {
+    testWidgets('en Inicio, un me gusta y un comentario de otra persona se ven '
+        'sin recargar', (tester) async {
+      publicaciones.lista.add(
+        publicacionDe('a', meGusta: 3, comentarios: 1, texto: 'Hola'),
+      );
+      await abrir(tester, const InicioPage());
+      expect(_etiqueta('Me gusta, 3'), findsOneWidget);
+      expect(_etiqueta('Ver 1 comentarios'), findsOneWidget);
+      publicaciones.emitir(
+        const CambioPublicacion(publicacionId: 'a', meGusta: 4, comentarios: 2),
+      );
+      await tester.pumpAndSettle();
+      expect(_etiqueta('Me gusta, 4'), findsOneWidget);
+      expect(_etiqueta('Ver 2 comentarios'), findsOneWidget);
+      expect(publicaciones.paginasInicio, [null]);
+    });
+
+    testWidgets('en Inicio, al reconectar se vuelve a pedir la lista', (
+      tester,
+    ) async {
+      publicaciones.lista.add(publicacionDe('a', meGusta: 3));
+      await abrir(tester, const InicioPage());
+      publicaciones.lista[0] = publicaciones.lista[0].copyWith(meGusta: 8);
+      publicaciones.reconectar();
+      await tester.pumpAndSettle();
+      expect(publicaciones.paginasInicio, [null, null]);
+      expect(_etiqueta('Me gusta, 8'), findsOneWidget);
+    });
+
+    testWidgets('en Ver publicación, el me gusta y el número de comentarios '
+        'cambian solos', (tester) async {
+      publicaciones.lista.add(publicacionDe('a', meGusta: 3, comentarios: 0));
+      await abrir(tester, const PublicacionPage(id: 'a'));
+      publicaciones.emitir(
+        const CambioPublicacion(publicacionId: 'a', meGusta: 5, comentarios: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(_etiqueta('Me gusta, 5'), findsOneWidget);
+      expect(_etiqueta('Ver 1 comentarios'), findsOneWidget);
+    });
+
+    testWidgets('en la hoja, un comentario de otra persona aparece y uno '
+        'eliminado desaparece', (tester) async {
+      comentarios.lista.add(comentarioDe('c0', texto: 'primero'));
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      comentarios.emitir(
+        ComentarioNuevoRemoto(
+          'p1',
+          2,
+          comentarioDe('r1', texto: '[prueba] desde otra sesión'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] desde otra sesión'), findsOneWidget);
+      expect(find.text('primero'), findsOneWidget);
+
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 1, 'r1'));
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 0, 'c0'));
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] desde otra sesión'), findsNothing);
+      expect(find.text('primero'), findsNothing);
+    });
+
+    testWidgets('en la hoja, mi comentario y su evento se muestran una vez', (
+      tester,
+    ) async {
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '[prueba] mío');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Enviar comentario'));
+      await tester.pumpAndSettle();
+      comentarios.emitir(
+        ComentarioNuevoRemoto(
+          'p1',
+          1,
+          comentarioDe('nuevo-1', autor: autorPropio, texto: '[prueba] mío'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] mío'), findsOneWidget);
+    });
+
+    testWidgets('en la hoja, al eliminarse el único comentario aparece el '
+        'estado vacío', (tester) async {
+      comentarios.lista.add(comentarioDe('c0', texto: 'el único'));
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsNothing,
+      );
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 0, 'c0'));
+      await tester.pumpAndSettle();
+      expect(find.text('el único'), findsNothing);
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('en la hoja, al eliminarse el propio y el último ajeno aparece '
+        'el estado vacío', (tester) async {
+      comentarios.lista.add(comentarioDe('c0', texto: 'ajeno'));
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '[prueba] mío');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Enviar comentario'));
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] mío'), findsOneWidget);
+
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 1, 'c0'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsNothing,
+      );
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 0, 'nuevo-1'));
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] mío'), findsNothing);
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('en la hoja vacía, un comentario que llega por evento se ve y '
+        'quita el estado vacío', (tester) async {
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsOneWidget,
+      );
+      comentarios.emitir(
+        ComentarioNuevoRemoto(
+          'p1',
+          1,
+          comentarioDe('r1', texto: '[prueba] llegó solo'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] llegó solo'), findsOneWidget);
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsNothing,
+      );
+
+      comentarios.emitir(const ComentarioEliminadoRemoto('p1', 0, 'r1'));
+      await tester.pumpAndSettle();
+      expect(find.text('[prueba] llegó solo'), findsNothing);
+      expect(
+        find.text('Aún no hay comentarios. Escribe el primero.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('en la hoja, al reconectar se vuelve a pedir la primera '
+        'página', (tester) async {
+      comentarios.lista.add(comentarioDe('c0', texto: 'primero'));
+      await abrir(
+        tester,
+        const Scaffold(
+          body: SizedBox.expand(child: ComentariosPage(id: 'p1')),
+        ),
+      );
+      comentarios.lista.add(comentarioDe('c1', texto: 'llegó sin aviso'));
+      comentarios.reconectar();
+      await tester.pumpAndSettle();
+      expect(comentarios.paginas, [null, null]);
+      expect(find.text('llegó sin aviso'), findsOneWidget);
     });
   });
 

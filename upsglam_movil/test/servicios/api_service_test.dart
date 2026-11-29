@@ -249,4 +249,84 @@ void main() {
       expect(pedidas.single.body, isNot(contains('name="filtro"')));
     });
   });
+  group('abrirEventos', () {
+    late List<http.BaseRequest> abiertas;
+
+    /// Un cliente que responde a cada petición con el estado y las líneas
+    /// que indique [responder].
+    ApiService flujo(
+      ({int estado, String cuerpo}) Function(http.BaseRequest) responder,
+    ) => ApiService(
+      sesion,
+      urlBase: 'http://servidor/api',
+      cliente: MockClient.streaming((peticion, _) async {
+        abiertas.add(peticion);
+        final r = responder(peticion);
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(r.cuerpo)),
+          r.estado,
+        );
+      }),
+    );
+
+    setUp(() => abiertas = []);
+
+    test('pide text/event-stream con el token y entrega las líneas', () async {
+      final servicio = flujo(
+        (_) => (estado: 200, cuerpo: ': conectado\r\n\r\nevent: me_gusta\n'),
+      );
+      final lineas = await (await servicio.abrirEventos('/eventos')).toList();
+      expect(lineas, [': conectado', '', 'event: me_gusta']);
+      final peticion = abiertas.single;
+      expect(peticion.method, 'GET');
+      expect(peticion.url.toString(), 'http://servidor/api/eventos');
+      expect(peticion.headers['Authorization'], 'Bearer token-1');
+      expect(peticion.headers['Accept'], 'text/event-stream');
+    });
+
+    test('un 401 renueva el token y repite la petición una vez', () async {
+      final servicio = flujo(
+        (peticion) => peticion.headers['Authorization'] == 'Bearer token-2'
+            ? (estado: 200, cuerpo: ': conectado\n')
+            : (estado: 401, cuerpo: '{"codigo": "no_autenticado"}'),
+      );
+      final lineas = await (await servicio.abrirEventos('/eventos')).toList();
+      expect(lineas, [': conectado']);
+      expect(abiertas, hasLength(2));
+      expect(sesion.renovaciones, 1);
+      expect(sesion.cierres, 0);
+    });
+
+    test('si el 401 se repite, cierra la sesión', () async {
+      final servicio = flujo(
+        (_) => (estado: 401, cuerpo: '{"codigo": "no_autenticado"}'),
+      );
+      final e = await fallo(() => servicio.abrirEventos('/eventos'));
+      expect(e.estado, 401);
+      expect(abiertas, hasLength(2));
+      expect(sesion.cierres, 1);
+    });
+
+    test('un error del servidor llega como FalloApi con su código', () async {
+      final servicio = flujo(
+        (_) => (estado: 406, cuerpo: '{"codigo": "no_aceptable"}'),
+      );
+      final e = await fallo(() => servicio.abrirEventos('/eventos'));
+      expect(e.estado, 406);
+      expect(e.codigo, 'no_aceptable');
+      expect(abiertas, hasLength(1));
+    });
+
+    test('sin conexión llega como FalloApi sin conexión', () async {
+      final servicio = ApiService(
+        sesion,
+        urlBase: 'http://servidor/api',
+        cliente: MockClient.streaming(
+          (_, _) async => throw const SocketException('sin red'),
+        ),
+      );
+      final e = await fallo(() => servicio.abrirEventos('/eventos'));
+      expect(e.sinConexion, isTrue);
+    });
+  });
 }

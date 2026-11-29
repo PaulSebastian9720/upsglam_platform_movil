@@ -5,12 +5,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:upsglam_movil/componentes/app_alerta.dart';
-import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
+import 'package:upsglam_movil/modelos/comentario.dart';
+import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
 
+import '../servicios/eventos_service_falso.dart';
 import '../servicios/sesion_service_falso.dart';
 
 Map<String, Object?> _publicacion(
@@ -280,11 +283,11 @@ void main() {
     });
 
     test(
-      'avisa por meGustas cada cambio confirmado, no los fallidos',
+      'avisa por contadores cada me gusta confirmado, no los fallidos',
       () async {
         final repo = repositorio();
-        final recibidos = <EstadoMeGusta>[];
-        repo.meGustas.listen(recibidos.add);
+        final recibidos = <CambioPublicacion>[];
+        repo.contadores.listen(recibidos.add);
         responder = (_) => _json(200, {
           'publicacionId': 'p1',
           'meGusta': 4,
@@ -298,6 +301,7 @@ void main() {
         expect(recibidos.single.publicacionId, 'p1');
         expect(recibidos.single.meGusta, 4);
         expect(recibidos.single.meGustaMio, isTrue);
+        expect(recibidos.single.comentarios, isNull);
       },
     );
 
@@ -366,6 +370,73 @@ void main() {
       repo.cambios.addListener(() => avisos++);
       expect((await falla(() => repo.eliminar('p1'))).estado, 403);
       expect(avisos, 0);
+    });
+  });
+  group('tiempo real', () {
+    late EventosServiceFalso eventos;
+    late PublicacionesRepositorio repo;
+    late List<CambioPublicacion> recibidos;
+
+    setUp(() {
+      eventos = EventosServiceFalso();
+      repo = PublicacionesRepositorio(
+        ApiService(
+          sesion,
+          urlBase: 'http://servidor/api',
+          cliente: MockClient((_) async => http.Response('', 500)),
+        ),
+        eventos: eventos,
+      );
+      recibidos = [];
+      repo.contadores.listen(recibidos.add);
+    });
+
+    Future<void> pasar() => Future<void>.delayed(Duration.zero);
+
+    test('un me gusta remoto trae el total y no dice si es mío', () async {
+      eventos.emitir(const MeGustaRemoto('p1', 12));
+      await pasar();
+      expect(recibidos.single.publicacionId, 'p1');
+      expect(recibidos.single.meGusta, 12);
+      expect(recibidos.single.meGustaMio, isNull);
+      expect(recibidos.single.comentarios, isNull);
+    });
+
+    test(
+      'un comentario nuevo o eliminado trae el total de comentarios',
+      () async {
+        eventos.emitir(
+          ComentarioNuevoRemoto(
+            'p1',
+            5,
+            Comentario.deJson({
+              'id': 'c1',
+              'autor': {'id': 'a1', 'usuario': 'ana_p'},
+              'texto': 'Hola',
+              'creado': '2026-11-28T15:04:05Z',
+            }, publicacionId: 'p1'),
+          ),
+        );
+        eventos.emitir(const ComentarioEliminadoRemoto('p1', 4, 'c1'));
+        await pasar();
+        expect(recibidos.map((c) => c.comentarios), [5, 4]);
+        expect(recibidos.every((c) => c.meGusta == null), isTrue);
+      },
+    );
+
+    test('reenvía el aviso de reconexión', () async {
+      var avisos = 0;
+      repo.reconectado.listen((_) => avisos++);
+      eventos.reconectar();
+      await pasar();
+      expect(avisos, 1);
+    });
+
+    test('sin servicio de eventos no hay nada que escuchar', () async {
+      final sola = PublicacionesRepositorio(
+        ApiService(sesion, urlBase: 'http://servidor/api'),
+      );
+      expect(await sola.reconectado.isEmpty, isTrue);
     });
   });
 }

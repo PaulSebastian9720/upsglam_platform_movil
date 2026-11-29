@@ -1,14 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/repositorios/publicaciones_repositorio.dart';
 
 class PublicacionController extends ChangeNotifier {
-  PublicacionController(this._publicaciones, this.id);
+  PublicacionController(this._publicaciones, this.id) {
+    _contadores = _publicaciones.contadores.listen(_alCambiarContadores);
+    _reconectado = _publicaciones.reconectado.listen((_) => cargar());
+  }
 
   final PublicacionesRepositorio _publicaciones;
   final String id;
+
+  late final StreamSubscription<CambioPublicacion> _contadores;
+  late final StreamSubscription<void> _reconectado;
 
   Publicacion? _publicacion;
   bool _cargando = false;
@@ -90,6 +99,21 @@ class PublicacionController extends ChangeNotifier {
     }
   }
 
+  /// Un me gusta o un comentario de otra persona, en tiempo real, o un me
+  /// gusta mío dado desde otra pantalla, se refleja sin volver a pedir la
+  /// publicación. Mientras un me gusta mío está en camino se ignoran los
+  /// cambios de me gusta: el total de la respuesta es el último.
+  void _alCambiarContadores(CambioPublicacion cambio) {
+    final actual = _publicacion;
+    if (cambio.publicacionId != id || actual == null) return;
+    final propio = cambio.meGusta != null || cambio.meGustaMio != null;
+    _cambiar(
+      () => _publicacion = (_enviando && propio)
+          ? actual.copyWith(comentarios: cambio.comentarios)
+          : cambio.aplicar(actual),
+    );
+  }
+
   void _cambiar(VoidCallback cambio) {
     cambio();
     if (_viva) notifyListeners();
@@ -97,6 +121,8 @@ class PublicacionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_contadores.cancel());
+    unawaited(_reconectado.cancel());
     _viva = false;
     super.dispose();
   }

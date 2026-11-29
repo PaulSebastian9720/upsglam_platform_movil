@@ -2,27 +2,55 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:upsglam_movil/modelos/cambio_publicacion.dart';
 import 'package:upsglam_movil/modelos/estado_me_gusta.dart';
+import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/publicacion.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
+import 'package:upsglam_movil/servicios/eventos_service.dart';
 
 /// Única fuente de las publicaciones. Los errores llegan como `FalloApi`;
 /// una publicación que no existe o no es visible responde 404.
+///
+/// Con [eventos], también entrega los cambios que otras personas hacen en los
+/// me gusta y los comentarios mientras la pantalla está abierta.
 class PublicacionesRepositorio {
-  PublicacionesRepositorio(this._api);
+  PublicacionesRepositorio(this._api, {EventosService? eventos})
+    : _eventos = eventos {
+    _eventos?.eventos.listen(_alEvento);
+  }
 
   final ApiService _api;
+  final EventosService? _eventos;
 
   /// Avisa cuando se publica, edita o elimina, para que Inicio y Perfil se
   /// actualicen solos. Los me gusta no cuentan: ya se ven al instante.
   Listenable get cambios => _cambios;
   final _cambios = _Aviso();
 
-  /// Cada me gusta dado o quitado y confirmado por el servidor, para que las
-  /// pantallas que muestran esa publicación coincidan sin volver a pedirla.
-  Stream<EstadoMeGusta> get meGustas => _meGustas.stream;
-  final _meGustas = StreamController<EstadoMeGusta>.broadcast();
+  /// Cada cambio de los contadores de una publicación, para que las
+  /// pantallas que la muestran coincidan sin volver a pedirla: un me gusta
+  /// dado o quitado desde esta cuenta y confirmado por el servidor, o un
+  /// evento en tiempo real de un me gusta o un comentario de cualquiera.
+  Stream<CambioPublicacion> get contadores => _contadores.stream;
+  final _contadores = StreamController<CambioPublicacion>.broadcast();
+
+  /// Avisa cuando se restablece la conexión de tiempo real tras un corte: lo
+  /// ocurrido entretanto no se reenvía, así que las pantallas vuelven a pedir
+  /// lo que muestran.
+  Stream<void> get reconectado => _eventos?.reconectado ?? const Stream.empty();
+
+  void _alEvento(EventoTiempoReal evento) => _contadores.add(switch (evento) {
+    MeGustaRemoto() => CambioPublicacion(
+      publicacionId: evento.publicacionId,
+      meGusta: evento.meGusta,
+    ),
+    EventoComentario() => CambioPublicacion(
+      publicacionId: evento.publicacionId,
+      comentarios: evento.comentarios,
+    ),
+  });
 
   /// Publica el resultado de un procesamiento terminado. La foto no se
   /// vuelve a subir: el servidor usa la del procesamiento.
@@ -73,7 +101,7 @@ class PublicacionesRepositorio {
     final estado = EstadoMeGusta.deJson(
       await (darMeGusta ? _api.put(ruta) : _api.delete(ruta)),
     );
-    _meGustas.add(estado);
+    _contadores.add(CambioPublicacion.deEstado(estado));
     return estado;
   }
 
