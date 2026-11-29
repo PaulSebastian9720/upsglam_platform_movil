@@ -35,7 +35,11 @@ Siguen el estándar de Flutter: el archivo base en la carpeta y sus variantes en
 |---|---|---|
 | imagenes/filtros | normal, ups, nitidez, media, laplaciano, sobel, relieve | 64 × 64 |
 | | media_bajo, media_medio, media_fuerte | 106 × 72 |
+| imagenes/niveles | nitidez, laplaciano y relieve en cinco niveles (`_minimo`, `_bajo`, `_medio`, `_fuerte`, `_maximo`) | 100 × 68 |
+| | sobel_horizontal, sobel_vertical, sobel_ambas | 106 × 72 |
 | imagenes/login | portada (original, Sobel, Relieve y UPS) | 390 × 192 |
+
+Las de `imagenes/niveles` son las miniaturas de ejemplo de la fila de niveles de Editar ([03](03-componentes.md#niveles-de-los-filtros)); solo tienen el archivo base y la variante `2.0x/`, porque la muestra de origen mide 212 × 144 y una `3.0x/` no añadiría detalle. Las de Media se reutilizan desde `imagenes/filtros`.
 
 Todas parten del mismo retrato (`avatar_4`). Son muestras del efecto calculadas fuera de la aplicación; el resultado real lo genera siempre el servidor.
 
@@ -48,7 +52,7 @@ Todas parten del mismo retrato (`avatar_4`). Son muestras del efecto calculadas 
 | Relieve | Color, efecto 3D | Convolución `-2 -1 0 / -1 1 1 / 0 1 2` por canal |
 | UPS | Azul y amarillo | Color y bordes |
 
-En `pubspec.yaml` se declaran `assets/logo/`, `assets/iconos/`, `assets/imagenes/filtros/`, `assets/imagenes/login/` y las fuentes.
+En `pubspec.yaml` se declaran `assets/logo/`, `assets/iconos/`, `assets/imagenes/filtros/`, `assets/imagenes/niveles/`, `assets/imagenes/login/` y las fuentes.
 
 ## Icono de la aplicación y pantalla de carga
 Están instalados en `android/` e `ios/`. Los originales están en `assets/iconos_aplicacion/` y no se declaran en `pubspec.yaml`, para no aumentar el tamaño de la aplicación.

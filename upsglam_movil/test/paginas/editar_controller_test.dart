@@ -6,6 +6,7 @@ import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/resultado_filtro.dart';
 import 'package:upsglam_movil/paginas/editar/editar_controller.dart';
 
@@ -52,7 +53,7 @@ void main() {
 
     test('mientras espera, la rueda queda marcada y aplicando', () async {
       procesamientos.espera = Completer<void>();
-      final futuro = editar.elegirFiltro(Filtro.media);
+      final futuro = editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await Future<void>.delayed(Duration.zero);
       expect(editar.aplicando, Filtro.media);
       expect(editar.elegido, Filtro.media);
@@ -75,7 +76,10 @@ void main() {
     test('otro filtro mientras uno se aplica no envía nada', () async {
       procesamientos.espera = Completer<void>();
       final primero = editar.elegirFiltro(Filtro.ups);
-      expect(await editar.elegirFiltro(Filtro.sobel), isNull);
+      expect(
+        await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel),
+        isNull,
+      );
       procesamientos.espera!.complete();
       await primero;
       expect(procesamientos.aplicados.map((a) => a.filtro), [Filtro.ups]);
@@ -90,7 +94,7 @@ void main() {
 
     test('cambiar de filtro envía el id del primero y no la foto', () async {
       await editar.elegirFiltro(Filtro.ups);
-      await editar.elegirFiltro(Filtro.nitidez);
+      await editar.elegirFiltro(Filtro.nitidez, nivel: nivelNitidez);
       expect(procesamientos.peticiones, [
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
         (ruta: null, originalDe: 'n1', filtro: Filtro.nitidez),
@@ -117,10 +121,13 @@ void main() {
   group('filtros ya aplicados', () {
     test('Media, UPS y Media envía dos solicitudes y la tercera elección '
         'muestra lo guardado', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await editar.elegirFiltro(Filtro.ups);
       expect(editar.foto.procesamientoId, 'n2');
-      expect(await editar.elegirFiltro(Filtro.media), ResultadoFiltro.aplicado);
+      expect(
+        await editar.elegirFiltro(Filtro.media, nivel: nivelMedia),
+        ResultadoFiltro.aplicado,
+      );
       expect(procesamientos.peticiones, hasLength(2));
       expect(editar.elegido, Filtro.media);
       expect(editar.aplicando, isNull);
@@ -132,24 +139,24 @@ void main() {
     });
 
     test('volver a un filtro avisa a quien escucha y no espera', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await editar.elegirFiltro(Filtro.ups);
       var avisos = 0;
       editar.addListener(() => avisos++);
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       expect(avisos, 1);
       expect(editar.aplicando, isNull);
     });
 
     test('pasar por Original no pierde los filtros guardados', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await editar.elegirFiltro(Filtro.original);
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       expect(procesamientos.peticiones, hasLength(1));
       expect(editar.foto.procesamientoId, 'n1');
       // Un filtro nuevo, tras volver de Original, parte del primero.
       await editar.elegirFiltro(Filtro.original);
-      await editar.elegirFiltro(Filtro.sobel);
+      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
       expect(procesamientos.peticiones.last, (
         ruta: null,
         originalDe: 'n1',
@@ -158,9 +165,9 @@ void main() {
     });
 
     test('desde el segundo filtro siempre envía el mismo origen', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await editar.elegirFiltro(Filtro.ups);
-      await editar.elegirFiltro(Filtro.sobel);
+      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
       expect(procesamientos.peticiones.map((p) => p.originalDe), [
         null,
         'n1',
@@ -176,10 +183,16 @@ void main() {
       procesamientos
         ..fallo = const FalloApi(estado: 502, codigo: 'error_procesamiento')
         ..fallosPendientes = 1;
-      expect(await editar.elegirFiltro(Filtro.media), ResultadoFiltro.fallo);
+      expect(
+        await editar.elegirFiltro(Filtro.media, nivel: nivelMedia),
+        ResultadoFiltro.fallo,
+      );
       expect(editar.guardados, 0);
       expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
-      expect(await editar.elegirFiltro(Filtro.sobel), ResultadoFiltro.aplicado);
+      expect(
+        await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel),
+        ResultadoFiltro.aplicado,
+      );
       expect(procesamientos.peticiones, [
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
@@ -188,7 +201,7 @@ void main() {
     });
 
     test('un filtro que falla no se guarda y se puede reintentar', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       procesamientos
         ..fallo = const FalloApi(
           estado: 429,
@@ -207,7 +220,7 @@ void main() {
 
     test('si el servidor ya no encuentra el origen, sube la foto de nuevo y '
         'descarta lo guardado', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       // El origen desaparece del servidor.
       procesamientos.historialLista.clear();
       expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
@@ -220,7 +233,7 @@ void main() {
     });
 
     test('un 404 que no es del origen no se repite', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       procesamientos
         ..fallo = const FalloApi(estado: 404, codigo: 'no_encontrado')
         ..fallosPendientes = 2;
@@ -230,7 +243,7 @@ void main() {
     });
 
     test('un 409 procesamiento_en_curso no rompe la pantalla', () async {
-      await editar.elegirFiltro(Filtro.media);
+      await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       procesamientos
         ..fallo = const FalloApi(estado: 409, codigo: 'procesamiento_en_curso')
         ..fallosPendientes = 1;
@@ -257,14 +270,14 @@ void main() {
         procesamientos,
         const Foto(ruta: 'a.webp'),
       );
-      await cerrado.elegirFiltro(Filtro.media);
+      await cerrado.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await cerrado.elegirFiltro(Filtro.ups);
       expect(cerrado.guardados, 2);
       cerrado.dispose();
       expect(cerrado.guardados, 0);
       // Una foto nueva, con su propio controlador, empieza sin nada.
       final otra = EditarController(procesamientos, const Foto(ruta: 'b.webp'));
-      await otra.elegirFiltro(Filtro.media);
+      await otra.elegirFiltro(Filtro.media, nivel: nivelMedia);
       expect(procesamientos.peticiones.last, (
         ruta: 'b.webp',
         originalDe: null,
@@ -286,6 +299,213 @@ void main() {
         procesamientos.espera!.complete();
         await futuro;
         expect(otro.guardados, 0);
+      },
+    );
+  });
+
+  group('niveles de un filtro', () {
+    NivelFiltro nivel(Filtro filtro, String nombre) =>
+        filtro.niveles.firstWhere((n) => n.nombre == nombre);
+
+    test('tocar la rueda abre la fila sin marcar nivel ni llamar al servidor '
+        'y deja la foto como estaba', () async {
+      expect(await editar.elegirFiltro(Filtro.nitidez), isNull);
+      expect(procesamientos.peticiones, isEmpty);
+      expect(editar.abierto, Filtro.nitidez);
+      expect(editar.elegido, Filtro.nitidez);
+      expect(editar.marcado, isNull);
+      expect(editar.aplicando, isNull);
+      expect(editar.foto.filtro, Filtro.original);
+      expect(editar.sePuedePublicar, isFalse);
+    });
+
+    test(
+      'al abrir un filtro ya aplicado no queda ningún nivel marcado',
+      () async {
+        await editar.elegirFiltro(
+          Filtro.laplaciano,
+          nivel: nivel(Filtro.laplaciano, 'Bajo'),
+        );
+        expect(editar.marcado?.nombre, 'Bajo');
+        await editar.elegirFiltro(Filtro.laplaciano);
+        expect(editar.abierto, Filtro.laplaciano);
+        expect(editar.marcado, isNull);
+        // La foto sigue siendo la aplicada y se puede publicar.
+        expect(editar.foto.procesamientoId, 'n1');
+        expect(editar.sePuedePublicar, isTrue);
+        expect(procesamientos.peticiones, hasLength(1));
+      },
+    );
+
+    test('tocar una miniatura aplica ese nivel y la deja marcada', () async {
+      final fuerte = nivel(Filtro.laplaciano, 'Fuerte');
+      await editar.elegirFiltro(Filtro.laplaciano);
+      final resultado = await editar.elegirFiltro(
+        Filtro.laplaciano,
+        nivel: fuerte,
+      );
+      expect(resultado, ResultadoFiltro.aplicado);
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.laplaciano),
+      ]);
+      expect(procesamientos.niveles, ['8']);
+      expect(editar.marcado, fuerte);
+      expect(editar.resultado!.parametros, {'intensidad': '8'});
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.foto.filtro, Filtro.laplaciano);
+      expect(editar.sePuedePublicar, isTrue);
+    });
+
+    test('mientras aplica, la miniatura tocada queda marcada y todo lo demás '
+        'no envía nada', () async {
+      final bajo = nivel(Filtro.laplaciano, 'Bajo');
+      procesamientos.espera = Completer<void>();
+      final futuro = editar.elegirFiltro(Filtro.laplaciano, nivel: bajo);
+      expect(editar.aplicando, Filtro.laplaciano);
+      expect(editar.aplicandoNivel, bajo);
+      expect(editar.marcado, bajo);
+      expect(editar.sePuedePublicar, isFalse);
+      // Otra miniatura, otra rueda con niveles y UPS no hacen nada.
+      expect(
+        await editar.elegirFiltro(
+          Filtro.laplaciano,
+          nivel: nivel(Filtro.laplaciano, 'Fuerte'),
+        ),
+        isNull,
+      );
+      expect(await editar.elegirFiltro(Filtro.sobel), isNull);
+      expect(await editar.elegirFiltro(Filtro.ups), isNull);
+      expect(editar.abierto, Filtro.laplaciano);
+      procesamientos.espera!.complete();
+      await futuro;
+      expect(procesamientos.peticiones, hasLength(1));
+      expect(editar.aplicandoNivel, isNull);
+      expect(editar.marcado, bajo);
+    });
+
+    test('Laplaciano Bajo, Fuerte y Bajo envía dos solicitudes con su valor '
+        'y la tercera muestra lo guardado', () async {
+      final bajo = nivel(Filtro.laplaciano, 'Bajo');
+      final fuerte = nivel(Filtro.laplaciano, 'Fuerte');
+      await editar.elegirFiltro(Filtro.laplaciano, nivel: bajo);
+      await editar.elegirFiltro(Filtro.laplaciano, nivel: fuerte);
+      expect(editar.foto.procesamientoId, 'n2');
+      expect(
+        await editar.elegirFiltro(Filtro.laplaciano, nivel: bajo),
+        ResultadoFiltro.aplicado,
+      );
+      expect(procesamientos.niveles, ['4', '8']);
+      expect(procesamientos.peticiones, [
+        (ruta: 'foto.webp', originalDe: null, filtro: Filtro.laplaciano),
+        (ruta: null, originalDe: 'n1', filtro: Filtro.laplaciano),
+      ]);
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.marcado, bajo);
+      expect(editar.guardados, 2);
+    });
+
+    test('volver a un nivel aplicado no envía nada, tras otro filtro y tras '
+        'pasar por Original', () async {
+      final fuerte = nivel(Filtro.relieve, 'Fuerte');
+      await editar.elegirFiltro(Filtro.relieve, nivel: fuerte);
+      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      await editar.elegirFiltro(Filtro.original);
+      await editar.elegirFiltro(Filtro.relieve);
+      await editar.elegirFiltro(Filtro.relieve, nivel: fuerte);
+      expect(procesamientos.peticiones, hasLength(2));
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.marcado, fuerte);
+    });
+
+    test('tocar el nivel que ya se ve lo marca sin pedir nada', () async {
+      final medio = nivel(Filtro.media, 'Medio');
+      await editar.elegirFiltro(Filtro.media, nivel: medio);
+      await editar.elegirFiltro(Filtro.media);
+      expect(editar.marcado, isNull);
+      var avisos = 0;
+      editar.addListener(() => avisos++);
+      expect(await editar.elegirFiltro(Filtro.media, nivel: medio), isNull);
+      expect(editar.marcado, medio);
+      expect(avisos, 1);
+      expect(procesamientos.peticiones, hasLength(1));
+    });
+
+    test('el mismo nivel de otro filtro es otra variante', () async {
+      // Nitidez y Relieve usan los mismos números de intensidad.
+      await editar.elegirFiltro(
+        Filtro.nitidez,
+        nivel: nivel(Filtro.nitidez, 'Fuerte'),
+      );
+      await editar.elegirFiltro(
+        Filtro.relieve,
+        nivel: nivel(Filtro.relieve, 'Fuerte'),
+      );
+      expect(procesamientos.niveles, ['1.5', '1.5']);
+      expect(procesamientos.peticiones, hasLength(2));
+      expect(editar.guardados, 2);
+    });
+
+    test(
+      'UPS no tiene niveles: tocar la rueda lo aplica y cierra la fila',
+      () async {
+        await editar.elegirFiltro(Filtro.laplaciano);
+        expect(editar.abierto, Filtro.laplaciano);
+        expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
+        expect(procesamientos.niveles, [null]);
+        expect(editar.abierto, isNull);
+        expect(editar.marcado, isNull);
+        expect(editar.elegido, Filtro.ups);
+        expect(editar.foto.procesamientoId, 'n1');
+      },
+    );
+
+    test('Publicar lleva la variante elegida en ese momento', () async {
+      final bajo = nivel(Filtro.laplaciano, 'Bajo');
+      final fuerte = nivel(Filtro.laplaciano, 'Fuerte');
+      await editar.elegirFiltro(Filtro.laplaciano, nivel: bajo);
+      await editar.elegirFiltro(Filtro.laplaciano, nivel: fuerte);
+      expect(editar.foto.procesamientoId, 'n2');
+      await editar.elegirFiltro(Filtro.laplaciano, nivel: bajo);
+      expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.foto.filtro, Filtro.laplaciano);
+    });
+
+    test('un nivel que falla no se guarda, se puede reintentar y la fila '
+        'sigue abierta sin marca', () async {
+      final bajo = nivel(Filtro.media, 'Bajo');
+      procesamientos
+        ..fallo = const FalloApi(
+          estado: 429,
+          alerta: TipoAlerta.servidorOcupado,
+        )
+        ..fallosPendientes = 1;
+      expect(
+        await editar.elegirFiltro(Filtro.media, nivel: bajo),
+        ResultadoFiltro.servidorOcupado,
+      );
+      expect(editar.abierto, Filtro.media);
+      expect(editar.marcado, isNull);
+      expect(editar.guardados, 0);
+      expect(
+        await editar.elegirFiltro(Filtro.media, nivel: bajo),
+        ResultadoFiltro.aplicado,
+      );
+      expect(procesamientos.niveles, ['bajo', 'bajo']);
+      expect(editar.marcado, bajo);
+    });
+
+    test(
+      'un 404 del origen sube la foto de nuevo con el mismo nivel',
+      () async {
+        await editar.elegirFiltro(Filtro.ups);
+        procesamientos.historialLista.clear();
+        final fuerte = nivel(Filtro.nitidez, 'Fuerte');
+        await editar.elegirFiltro(Filtro.nitidez, nivel: fuerte);
+        expect(procesamientos.peticiones.skip(1).toList(), [
+          (ruta: null, originalDe: 'n1', filtro: Filtro.nitidez),
+          (ruta: 'foto.webp', originalDe: null, filtro: Filtro.nitidez),
+        ]);
+        expect(procesamientos.niveles.skip(1), ['1.5', '1.5']);
       },
     );
   });
@@ -329,9 +549,16 @@ void main() {
       test('${fallo.estado ?? 'sin respuesta'} es $esperado y vuelve a lo '
           'anterior', () async {
         procesamientos.fallo = fallo;
-        expect(await editar.elegirFiltro(Filtro.relieve), esperado);
+        expect(
+          await editar.elegirFiltro(Filtro.relieve, nivel: nivelRelieve),
+          esperado,
+        );
         expect(editar.aplicando, isNull);
-        expect(editar.elegido, Filtro.original);
+        // La fila del filtro sigue abierta, sin nivel marcado, y la foto es
+        // la de antes.
+        expect(editar.abierto, Filtro.relieve);
+        expect(editar.marcado, isNull);
+        expect(editar.foto.filtro, Filtro.original);
         expect(editar.resultado, isNull);
         expect(editar.foto.ruta, 'foto.webp');
       });
@@ -340,9 +567,10 @@ void main() {
     test('conserva el filtro anterior ya aplicado', () async {
       await editar.elegirFiltro(Filtro.ups);
       procesamientos.fallo = const FalloApi(estado: 429);
-      await editar.elegirFiltro(Filtro.sobel);
-      expect(editar.elegido, Filtro.ups);
+      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      expect(editar.foto.filtro, Filtro.ups);
       expect(editar.foto.procesamientoId, 'n1');
+      expect(editar.marcado, isNull);
     });
 
     test('reintentar envía la misma foto y el mismo filtro', () async {
@@ -353,11 +581,11 @@ void main() {
         )
         ..fallosPendientes = 1;
       expect(
-        await editar.elegirFiltro(Filtro.laplaciano),
+        await editar.elegirFiltro(Filtro.laplaciano, nivel: nivelLaplaciano),
         ResultadoFiltro.servidorOcupado,
       );
       expect(
-        await editar.elegirFiltro(Filtro.laplaciano),
+        await editar.elegirFiltro(Filtro.laplaciano, nivel: nivelLaplaciano),
         ResultadoFiltro.aplicado,
       );
       expect(procesamientos.aplicados, [

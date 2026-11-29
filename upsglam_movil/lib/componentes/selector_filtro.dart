@@ -5,7 +5,8 @@ import 'package:upsglam_movil/tema/app_theme.dart';
 import 'package:upsglam_movil/componentes/rueda_filtro.dart';
 
 /// Fila de ruedas con todos los filtros; "Original" va primero. El filtro que
-/// se está aplicando muestra el anillo de espera.
+/// se está aplicando muestra el anillo de espera y las demás ruedas quedan
+/// bloqueadas y atenuadas hasta que termine.
 class SelectorFiltro extends StatelessWidget {
   const SelectorFiltro({
     super.key,
@@ -31,6 +32,7 @@ class SelectorFiltro extends StatelessWidget {
             filtro: filtro,
             seleccionada: filtro == elegido,
             cargando: filtro == cargando,
+            bloqueada: cargando != null && filtro != cargando,
             alPulsar: () => alElegir(filtro),
           ),
       ],

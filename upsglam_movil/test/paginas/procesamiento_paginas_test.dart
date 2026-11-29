@@ -15,6 +15,7 @@ import 'package:upsglam_movil/modelos/fallo_guardado.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
+import 'package:upsglam_movil/paginas/editar/componentes/fila_niveles.dart';
 import 'package:upsglam_movil/paginas/editar/editar_page.dart';
 import 'package:upsglam_movil/paginas/historial_detalle/historial_detalle_page.dart';
 import 'package:upsglam_movil/paginas/perfil/perfil_page.dart';
@@ -92,6 +93,18 @@ void main() {
     RuedaFiltro rueda(WidgetTester tester, Filtro filtro) => tester.widget(
       find.byWidgetPredicate((w) => w is RuedaFiltro && w.filtro == filtro),
     );
+
+    /// Toca la rueda de un filtro con niveles y luego una miniatura de su fila.
+    Future<void> aplicarNivel(
+      WidgetTester tester,
+      String filtro,
+      String nivel,
+    ) async {
+      await tester.tap(find.text(filtro));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(nivel));
+      await tester.pumpAndSettle();
+    }
 
     setUp(() => extras = []);
 
@@ -191,8 +204,7 @@ void main() {
       tester,
     ) async {
       await abrir(tester);
-      await tester.tap(find.text('Nitidez'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Nitidez', 'Medio');
       await tester.tap(find.text('Publicar'));
       await tester.pumpAndSettle();
       final foto = extras.single as Foto;
@@ -204,8 +216,7 @@ void main() {
     testWidgets('Media, UPS y Media envía dos solicitudes y la tercera muestra '
         'lo guardado, también tras pasar por Publicar', (tester) async {
       await abrir(tester);
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       await tester.tap(find.text('UPS'));
       await tester.pumpAndSettle();
       // Se pasa a Publicar y se vuelve a Editar para cambiar de filtro.
@@ -216,8 +227,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(EditarPage), findsOneWidget);
       expect(rueda(tester, Filtro.ups).seleccionada, isTrue);
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       expect(procesamientos.peticiones, [
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
         (ruta: null, originalDe: 'n1', filtro: Filtro.ups),
@@ -235,8 +245,7 @@ void main() {
       tester,
     ) async {
       await abrir(tester);
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       await tester.tap(find.text('Publicar'));
       await tester.pumpAndSettle();
       // Publicar cierra todo el flujo y lleva a Inicio.
@@ -246,8 +255,7 @@ void main() {
       // La siguiente foto parte de cero: sube la imagen, no envía un origen.
       unawaited(router.push('/editar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       expect(procesamientos.peticiones, [
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
@@ -258,8 +266,7 @@ void main() {
       tester,
     ) async {
       await abrir(tester);
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       await tester.tap(find.byTooltip('Volver a la cámara'));
       await tester.pumpAndSettle();
       expect(find.text('cámara'), findsOneWidget);
@@ -276,8 +283,7 @@ void main() {
 
     testWidgets('un 409 en curso avisa sin romper la pantalla', (tester) async {
       await abrir(tester);
-      await tester.tap(find.text('Media'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Media', 'Medio');
       procesamientos
         ..fallo = const FalloApi(estado: 409, codigo: 'procesamiento_en_curso')
         ..fallosPendientes = 1;
@@ -298,27 +304,306 @@ void main() {
       );
     });
 
-    testWidgets(
-      'Publicar con la foto original pide elegir un filtro y no avanza',
-      (tester) async {
-        await abrir(tester);
-        await tester.tap(find.text('Publicar'));
-        await tester.pumpAndSettle();
-        expect(find.text('Elige un filtro para publicar'), findsOneWidget);
-        expect(extras, isEmpty);
-        expect(find.text('publicar'), findsNothing);
-      },
-    );
+    group('niveles', () {
+      FilaNiveles fila(WidgetTester tester) =>
+          tester.widget(find.byType(FilaNiveles));
 
-    testWidgets('al volver a Original ya no se puede publicar', (tester) async {
+      List<Image> miniaturas(WidgetTester tester) => [
+        for (final e in tester.widgetList<Image>(
+          find.descendant(
+            of: find.byType(FilaNiveles),
+            matching: find.byType(Image),
+          ),
+        ))
+          e,
+      ];
+
+      /// Toca un texto, desplazando antes lo que lo contiene si hace falta.
+      Future<void> tocar(WidgetTester tester, String texto) async {
+        await tester.ensureVisible(find.text(texto));
+        await tester.pump();
+        await tester.tap(find.text(texto));
+      }
+
+      double opacidad(WidgetTester tester, String texto) => tester
+          .widget<Opacity>(
+            find
+                .ancestor(of: find.text(texto), matching: find.byType(Opacity))
+                .first,
+          )
+          .opacity;
+
+      testWidgets('tocar una rueda con niveles muestra su fila sin ningún '
+          'nivel marcado y sin llamar al servidor', (tester) async {
+        await abrir(tester);
+        expect(find.byType(FilaNiveles), findsNothing);
+        for (final (filtro, niveles) in [
+          ('Nitidez', ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo']),
+          ('Laplaciano', ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo']),
+          ('Relieve', ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo']),
+          ('Media', ['Bajo', 'Medio', 'Fuerte']),
+          ('Sobel', ['Horizontal', 'Vertical', 'Ambas']),
+        ]) {
+          await tocar(tester, filtro);
+          await tester.pumpAndSettle();
+          expect(fila(tester).niveles.map((n) => n.nombre), niveles);
+          expect(fila(tester).marcado, isNull);
+          expect(fila(tester).aplicando, isNull);
+          for (final nivel in niveles) {
+            expect(find.text(nivel), findsOneWidget);
+          }
+        }
+        expect(procesamientos.peticiones, isEmpty);
+        expect(find.byType(AppAlerta), findsNothing);
+        // La foto sigue siendo la original y no se puede publicar todavía.
+        expect(
+          tester.widget<ImagenApp>(find.byType(ImagenApp)).descripcion,
+          'Tu foto',
+        );
+      });
+
+      testWidgets('UPS y Original no tienen niveles: no hay fila y tocar UPS '
+          'aplica', (tester) async {
+        await abrir(tester);
+        await tocar(tester, 'Nitidez');
+        await tester.pumpAndSettle();
+        expect(find.byType(FilaNiveles), findsOneWidget);
+        await tocar(tester, 'UPS');
+        await tester.pumpAndSettle();
+        expect(find.byType(FilaNiveles), findsNothing);
+        expect(procesamientos.aplicados, [
+          (ruta: 'foto.webp', filtro: Filtro.ups),
+        ]);
+        expect(procesamientos.niveles, [null]);
+        await tocar(tester, 'Laplaciano');
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Original');
+        await tester.pumpAndSettle();
+        expect(find.byType(FilaNiveles), findsNothing);
+      });
+
+      testWidgets('las miniaturas son rectas: 106x72 con tres niveles y 100x68 '
+          'con cinco', (tester) async {
+        await abrir(tester);
+        await tocar(tester, 'Media');
+        await tester.pumpAndSettle();
+        expect(miniaturas(tester), hasLength(3));
+        for (final imagen
+            in find
+                .descendant(
+                  of: find.byType(FilaNiveles),
+                  matching: find.byType(Image),
+                )
+                .evaluate()) {
+          expect(
+            tester.getSize(find.byWidget(imagen.widget)),
+            const Size(106, 72),
+          );
+        }
+        await tocar(tester, 'Nitidez');
+        await tester.pumpAndSettle();
+        expect(miniaturas(tester), hasLength(5));
+        for (final imagen
+            in find
+                .descendant(
+                  of: find.byType(FilaNiveles),
+                  matching: find.byType(Image),
+                )
+                .evaluate()) {
+          expect(
+            tester.getSize(find.byWidget(imagen.widget)),
+            const Size(100, 68),
+          );
+        }
+        // No hay esquinas redondeadas en las miniaturas.
+        expect(
+          find.descendant(
+            of: find.byType(FilaNiveles),
+            matching: find.byType(ClipRRect),
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('tocar una miniatura envía su valor, la marca y activa '
+          'Publicar', (tester) async {
+        await abrir(tester);
+        await tocar(tester, 'Laplaciano');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+          isNull,
+        );
+        await tocar(tester, 'Fuerte');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+          isNotNull,
+        );
+        expect(procesamientos.peticiones, [
+          (ruta: 'foto.webp', originalDe: null, filtro: Filtro.laplaciano),
+        ]);
+        expect(procesamientos.niveles, ['8']);
+        expect(fila(tester).marcado?.nombre, 'Fuerte');
+        expect(rueda(tester, Filtro.laplaciano).seleccionada, isTrue);
+        expect(find.byType(AppAlerta), findsNothing);
+      });
+
+      testWidgets('mientras aplica gira la rueda, la miniatura tocada queda '
+          'marcada, lo demás se atenúa y bloquea y Publicar queda inactivo', (
+        tester,
+      ) async {
+        await abrir(tester);
+        await tocar(tester, 'Laplaciano');
+        await tester.pumpAndSettle();
+        procesamientos.espera = Completer<void>();
+        await tocar(tester, 'Bajo');
+        await tester.pump();
+        expect(rueda(tester, Filtro.laplaciano).cargando, isTrue);
+        expect(rueda(tester, Filtro.laplaciano).bloqueada, isFalse);
+        expect(fila(tester).aplicando?.nombre, 'Bajo');
+        expect(fila(tester).marcado?.nombre, 'Bajo');
+        expect(opacidad(tester, 'Bajo'), 1);
+        expect(opacidad(tester, 'Fuerte'), AppMedida.opacidadBloqueada);
+        for (final filtro in Filtro.values.where(
+          (f) => f != Filtro.laplaciano,
+        )) {
+          expect(rueda(tester, filtro).bloqueada, isTrue, reason: filtro.name);
+        }
+        expect(
+          tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+          isNull,
+        );
+        // Ni otra miniatura ni otras ruedas envían nada.
+        await tocar(tester, 'Fuerte');
+        await tocar(tester, 'Media');
+        await tocar(tester, 'UPS');
+        await tester.pump();
+        expect(procesamientos.peticiones, hasLength(1));
+        expect(find.text('Media'), findsOneWidget);
+        procesamientos.espera!.complete();
+        await tester.pumpAndSettle();
+        expect(rueda(tester, Filtro.laplaciano).cargando, isFalse);
+        expect(fila(tester).aplicando, isNull);
+        expect(opacidad(tester, 'Fuerte'), 1);
+        expect(rueda(tester, Filtro.ups).bloqueada, isFalse);
+        expect(
+          tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+          isNotNull,
+        );
+      });
+
+      testWidgets('volver a un nivel ya aplicado no envía solicitudes y deja '
+          'una fila por variante distinta', (tester) async {
+        await abrir(tester);
+        await tocar(tester, 'Laplaciano');
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Bajo');
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Fuerte');
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Sobel');
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Horizontal');
+        await tester.pumpAndSettle();
+        // Se vuelve a Laplaciano: la fila se abre sin nivel marcado.
+        await tocar(tester, 'Laplaciano');
+        await tester.pumpAndSettle();
+        expect(fila(tester).marcado, isNull);
+        await tocar(tester, 'Bajo');
+        await tester.pumpAndSettle();
+        expect(fila(tester).marcado?.nombre, 'Bajo');
+        expect(procesamientos.niveles, ['4', '8', 'horizontal']);
+        expect(procesamientos.peticiones, hasLength(3));
+        expect(
+          tester.widget<BotonPrincipal>(find.byType(BotonPrincipal)).alPulsar,
+          isNotNull,
+        );
+        // Publicar lleva el procesamiento de Laplaciano Bajo, el primero.
+        await tocar(tester, 'Publicar');
+        await tester.pumpAndSettle();
+        final foto = extras.single as Foto;
+        expect(foto.procesamientoId, 'n1');
+        expect(foto.filtro, Filtro.laplaciano);
+      });
+
+      testWidgets('con la fila de cinco cabe en 360x640 con letra al 130 %', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await abrir(tester);
+        tester.view.physicalSize = const Size(360, 640);
+        await tester.pumpAndSettle();
+        await tocar(tester, 'Nitidez');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(FilaNiveles), findsOneWidget);
+        // La foto conserva espacio y Publicar sigue a la vista.
+        expect(tester.getSize(find.byType(ImagenApp)).height, greaterThan(150));
+        expect(tester.getBottomRight(find.text('Publicar')).dy, lessThan(640));
+      });
+
+      testWidgets('la fila de cinco se desliza y se detiene en una miniatura: '
+          'se ven tres y asoma la cuarta', (tester) async {
+        await abrir(tester);
+        await tester.tap(find.text('Nitidez'));
+        await tester.pumpAndSettle();
+        final izquierdas = [
+          for (final nombre in ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo'])
+            tester.getTopLeft(find.text(nombre)).dx,
+        ];
+        expect(izquierdas[2], lessThan(390));
+        expect(izquierdas[3], lessThan(390));
+        expect(izquierdas[4], greaterThan(390));
+        final posicion = tester
+            .state<ScrollableState>(
+              find.descendant(
+                of: find.byType(FilaNiveles),
+                matching: find.byType(Scrollable),
+              ),
+            )
+            .position;
+        await tester.drag(find.byType(FilaNiveles), const Offset(-150, 0));
+        await tester.pumpAndSettle();
+        expect(posicion.pixels, 112);
+        // Deslizar no aplica nada.
+        expect(procesamientos.peticiones, isEmpty);
+      });
+    });
+
+    BotonPrincipal publicar(WidgetTester tester) =>
+        tester.widget(find.byType(BotonPrincipal));
+
+    testWidgets('Publicar está inactivo sin filtro aplicado y se activa con un '
+        'nivel aplicado', (tester) async {
       await abrir(tester);
+      expect(publicar(tester).alPulsar, isNull);
+      await tester.tap(find.text('Publicar'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(extras, isEmpty);
+      expect(find.text('publicar'), findsNothing);
+      // Abrir la fila de niveles tampoco lo activa.
       await tester.tap(find.text('Nitidez'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Original'));
+      expect(publicar(tester).alPulsar, isNull);
+      await tester.tap(find.text('Medio'));
       await tester.pumpAndSettle();
+      expect(publicar(tester).alPulsar, isNotNull);
       await tester.tap(find.text('Publicar'));
       await tester.pumpAndSettle();
-      expect(find.text('Elige un filtro para publicar'), findsOneWidget);
+      expect((extras.single as Foto).procesamientoId, 'n1');
+    });
+
+    testWidgets('al volver a Original, Publicar queda inactivo', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await aplicarNivel(tester, 'Nitidez', 'Medio');
+      expect(publicar(tester).alPulsar, isNotNull);
+      await tester.tap(find.text('Original'));
+      await tester.pumpAndSettle();
+      expect(publicar(tester).alPulsar, isNull);
       expect(extras, isEmpty);
     });
 
@@ -341,18 +626,21 @@ void main() {
           ..fallo = fallo
           ..fallosPendientes = 1;
         await abrir(tester);
-        await tester.tap(find.text('Media'));
-        await tester.pumpAndSettle();
+        await aplicarNivel(tester, 'Media', 'Medio');
         expect(find.text(mensaje), findsOneWidget);
-        // La rueda no queda en espera y no hay resultado.
+        // La rueda no queda en espera, su fila sigue abierta sin ningún nivel
+        // marcado y la foto es la de antes.
         expect(rueda(tester, Filtro.media).cargando, isFalse);
-        expect(rueda(tester, Filtro.original).seleccionada, isTrue);
+        expect(rueda(tester, Filtro.media).seleccionada, isTrue);
+        expect(find.byType(FilaNiveles), findsOneWidget);
+        expect(find.byType(ImagenApp), findsOneWidget);
         await tester.tap(find.text('Reintentar'));
         await tester.pumpAndSettle();
         expect(procesamientos.aplicados, [
           (ruta: 'foto.webp', filtro: Filtro.media),
           (ruta: 'foto.webp', filtro: Filtro.media),
         ]);
+        expect(procesamientos.niveles, ['medio', 'medio']);
         expect(find.byType(AppAlerta), findsNothing);
         expect(rueda(tester, Filtro.media).seleccionada, isTrue);
       });
@@ -363,8 +651,7 @@ void main() {
     ) async {
       procesamientos.fallo = _ocupado;
       await abrir(tester);
-      await tester.tap(find.text('Nitidez'));
-      await tester.pumpAndSettle();
+      await aplicarNivel(tester, 'Nitidez', 'Medio');
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(procesamientos.aplicados, hasLength(1));
@@ -385,8 +672,7 @@ void main() {
       ) async {
         procesamientos.fallo = FalloApi(estado: estado, alerta: alerta);
         await abrir(tester);
-        await tester.tap(find.text('Nitidez'));
-        await tester.pumpAndSettle();
+        await aplicarNivel(tester, 'Nitidez', 'Medio');
         expect(find.text(mensaje), findsOneWidget);
         await tester.tap(find.text('Elegir otra'));
         await tester.pumpAndSettle();

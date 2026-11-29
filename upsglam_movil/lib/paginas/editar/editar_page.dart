@@ -12,9 +12,11 @@ import 'package:upsglam_movil/componentes/imagen_app.dart';
 import 'package:upsglam_movil/componentes/selector_filtro.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/resultado_filtro.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
 import 'package:upsglam_movil/tema/app_theme.dart';
+import 'package:upsglam_movil/paginas/editar/componentes/fila_niveles.dart';
 import 'package:upsglam_movil/paginas/editar/editar_controller.dart';
 
 class EditarPage extends StatelessWidget {
@@ -37,12 +39,14 @@ class _EditarVista extends StatefulWidget {
 }
 
 class _EditarVistaState extends State<_EditarVista> {
-  /// Pide el filtro al servidor y avisa si no se pudo. Reintentar repite la
-  /// solicitud con la misma foto y el mismo filtro; si la foto no sirve, se
-  /// vuelve a la cámara para elegir otra.
-  Future<void> _elegir(Filtro filtro) async {
+  /// Toca una rueda o una miniatura de nivel. Un filtro con niveles solo abre
+  /// su fila; los demás se piden al servidor, y se avisa si no se pudo.
+  /// Reintentar repite la solicitud con la misma foto, el mismo filtro y el
+  /// mismo nivel; si la foto no sirve, se vuelve a la cámara para elegir otra.
+  Future<void> _elegir(Filtro filtro, [NivelFiltro? nivel]) async {
     final resultado = await context.read<EditarController>().elegirFiltro(
       filtro,
+      nivel: nivel,
     );
     if (!mounted ||
         resultado == null ||
@@ -55,23 +59,12 @@ class _EditarVistaState extends State<_EditarVista> {
         resultado == ResultadoFiltro.fotoMuyGrande) {
       context.pop();
     } else {
-      await _elegir(filtro);
+      await _elegir(filtro, nivel);
     }
   }
 
-  /// Solo se publica una foto con un filtro aplicado; la original no tiene
-  /// procesamiento en el servidor.
-  void _publicar(EditarController editar) {
-    if (!editar.sePuedePublicar) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Elige un filtro para publicar')),
-        );
-      return;
-    }
-    context.push(Rutas.publicar, extra: editar.foto);
-  }
+  void _publicar(EditarController editar) =>
+      context.push(Rutas.publicar, extra: editar.foto);
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +130,21 @@ class _EditarVistaState extends State<_EditarVista> {
                       cargando: editar.aplicando,
                       alElegir: _elegir,
                     ),
+                    // La fila de niveles del filtro tocado: sus miniaturas de
+                    // ejemplo, sin ningún nivel marcado hasta tocar una.
+                    if (editar.abierto case final abierto?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppEspacio.m),
+                        child: FilaNiveles(
+                          // Cada filtro tiene su propia fila, que vuelve al
+                          // principio al cambiar de filtro.
+                          key: ValueKey(abierto),
+                          niveles: abierto.niveles,
+                          marcado: editar.marcado,
+                          aplicando: editar.aplicandoNivel,
+                          alElegir: (nivel) => _elegir(nivel.filtro, nivel),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         AppEspacio.base,
@@ -146,8 +154,11 @@ class _EditarVistaState extends State<_EditarVista> {
                       ),
                       child: BotonPrincipal(
                         texto: 'Publicar',
-                        // Con un filtro en camino, la foto aún no es la final.
-                        alPulsar: editar.aplicando != null
+                        // Solo se publica una foto con un filtro aplicado (la
+                        // original no tiene procesamiento en el servidor) y,
+                        // con uno en camino, la foto aún no es la final.
+                        alPulsar:
+                            editar.aplicando != null || !editar.sePuedePublicar
                             ? null
                             : () => _publicar(editar),
                       ),

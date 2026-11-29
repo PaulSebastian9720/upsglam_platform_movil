@@ -76,6 +76,7 @@ flutter:
     - assets/logo/
     - assets/iconos/
     - assets/imagenes/filtros/
+    - assets/imagenes/niveles/
     - assets/imagenes/login/
 
   fonts:

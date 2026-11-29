@@ -125,6 +125,12 @@ abstract final class AppMedida {
   static const control = 50.0; // galería, filtros y girar
   static const rueda = 64.0;
   static const bordeRueda = 3.0;
+  static const opacidadBloqueada = 0.4; // controles que esperan a otro
+  static const nivelAncho = 106.0; // miniatura de nivel, filas de tres
+  static const nivelAlto = 72.0;
+  static const nivelCincoAncho = 100.0; // miniatura de nivel, filas de cinco
+  static const nivelCincoAlto = 68.0;
+  static const bordeNivel = 3.0;
   static const iconoAlerta = 40.0;
   static const avatarFeed = 36.0;
   static const avatarComentario = 38.0;

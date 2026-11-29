@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
@@ -29,13 +30,16 @@ class ProcesamientoRepositorio {
   /// filtro y esos parámetros, el servidor lo devuelve (200) en lugar de crear
   /// otro.
   ///
-  /// Los parámetros del filtro no se envían: el servidor usa los valores por
-  /// defecto y los devuelve en `parametros`. Si el servidor responde con
-  /// error, el intento queda en el historial como fallido.
+  /// [nivel] es la variante elegida del filtro; se envía su valor en el
+  /// parámetro del filtro (`intensidad`, `nivel` o `direccion`). Sin nivel no
+  /// se envía ningún parámetro y el servidor usa los valores por defecto; en
+  /// ambos casos los valores aplicados vuelven en `parametros`. Si el servidor
+  /// responde con error, el intento queda en el historial como fallido.
   Future<Procesamiento> aplicar({
     String? ruta,
     String? originalDe,
     required Filtro filtro,
+    NivelFiltro? nivel,
   }) async {
     final codigo = filtro.codigo;
     if (codigo == null) {
@@ -51,6 +55,17 @@ class ProcesamientoRepositorio {
         'uno solo',
       );
     }
+    if (nivel != null && nivel.filtro != filtro) {
+      throw ArgumentError.value(
+        nivel,
+        'nivel',
+        'No es un nivel de ${filtro.name}',
+      );
+    }
+    final campos = {
+      'filtro': codigo,
+      if (nivel != null) filtro.parametro!: nivel.valor,
+    };
     try {
       return Procesamiento.deJson(
         ruta != null
@@ -59,12 +74,12 @@ class ProcesamientoRepositorio {
                 '/procesamientos',
                 campo: 'imagen',
                 archivo: ruta,
-                campos: {'filtro': codigo},
+                campos: campos,
               )
             : await _api.formulario(
                 'POST',
                 '/procesamientos',
-                campos: {'filtro': codigo, 'originalDe': ?originalDe},
+                campos: {...campos, 'originalDe': ?originalDe},
               ),
       );
     } finally {
@@ -90,15 +105,22 @@ class ProcesamientoRepositorio {
     await _api.get('/procesamientos/${Uri.encodeComponent(id)}'),
   );
 
-  /// Vuelve a pedir el mismo filtro con la misma foto original, que se baja
-  /// del servidor. Crea un procesamiento nuevo; el fallido se conserva en el
-  /// historial.
+  /// Vuelve a pedir el mismo filtro, con el mismo nivel, sobre la misma foto
+  /// original, que se baja del servidor. Crea un procesamiento nuevo; el
+  /// fallido se conserva en el historial.
   Future<Procesamiento> reintentar(Procesamiento procesamiento) async {
     final url = procesamiento.original;
     if (url == null) throw StateError('El original no está en el servidor');
     final ruta = await _descargas.aArchivo(url, extension: 'webp');
     try {
-      return await aplicar(ruta: ruta, filtro: procesamiento.filtro);
+      return await aplicar(
+        ruta: ruta,
+        filtro: procesamiento.filtro,
+        nivel: NivelFiltro.deParametros(
+          procesamiento.filtro,
+          procesamiento.parametros,
+        ),
+      );
     } finally {
       await _descargas.borrar(ruta);
     }

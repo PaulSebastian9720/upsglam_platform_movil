@@ -377,10 +377,10 @@ void main() {
           const Foto(ruta: '/tmp/foto.jpg'),
         );
         addTearDown(editar.dispose);
-        await editar.elegirFiltro(Filtro.media);
+        await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
         await editar.elegirFiltro(Filtro.ups);
         // Se vuelve de Publicar a Editar y se elige otra vez el primero.
-        await editar.elegirFiltro(Filtro.media);
+        await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
         final control = PublicarController(publicaciones, editar.foto);
         expect(await control.publicar('a'), ResultadoPublicar.publicada);
         expect(publicaciones.publicadas.single.procesamientoId, 'n1');

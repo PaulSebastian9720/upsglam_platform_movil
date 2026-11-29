@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/fallo_guardado.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
 import 'package:upsglam_movil/repositorios/procesamiento_repositorio.dart';
 import 'package:upsglam_movil/servicios/api/api_service.dart';
@@ -372,6 +373,120 @@ void main() {
     });
   });
 
+  group('aplicar con un nivel', () {
+    /// El valor de una parte `multipart` del cuerpo, o nulo si no viene.
+    String? parte(String cuerpo, String nombre) => RegExp(
+      'name="$nombre"\r\n\r\n([^\r]*)\r\n',
+    ).firstMatch(cuerpo)?.group(1);
+
+    for (final (filtro, parametro) in [
+      (Filtro.nitidez, 'intensidad'),
+      (Filtro.relieve, 'intensidad'),
+      (Filtro.laplaciano, 'intensidad'),
+      (Filtro.media, 'nivel'),
+      (Filtro.sobel, 'direccion'),
+    ]) {
+      test(
+        'cada nivel de ${filtro.nombre} envía su valor en $parametro',
+        () async {
+          final valores = <String?>[];
+          for (final nivel in filtro.niveles) {
+            pedidas.clear();
+            await repositorio.aplicar(
+              ruta: foto.path,
+              filtro: filtro,
+              nivel: nivel,
+            );
+            final cuerpo = pedidas.single.body;
+            expect(parte(cuerpo, 'filtro'), filtro.name);
+            expect(parte(cuerpo, parametro), nivel.valor, reason: nivel.nombre);
+            // Solo viaja el parámetro de ese filtro.
+            for (final otro in ['nivel', 'intensidad', 'direccion']) {
+              if (otro != parametro) {
+                expect(cuerpo, isNot(contains('name="$otro"')));
+              }
+            }
+            valores.add(parte(cuerpo, parametro));
+          }
+          expect(valores, filtro.niveles.map((n) => n.valor));
+        },
+      );
+    }
+
+    test('los valores de cada filtro son los de la tabla', () async {
+      final enviados = <Filtro, List<String?>>{};
+      for (final filtro in [
+        Filtro.nitidez,
+        Filtro.laplaciano,
+        Filtro.relieve,
+      ]) {
+        for (final nivel in filtro.niveles) {
+          pedidas.clear();
+          await repositorio.aplicar(
+            ruta: foto.path,
+            filtro: filtro,
+            nivel: nivel,
+          );
+          (enviados[filtro] ??= []).add(
+            parte(pedidas.single.body, 'intensidad'),
+          );
+        }
+      }
+      expect(enviados[Filtro.nitidez], ['0.25', '0.5', '1', '1.5', '2']);
+      expect(enviados[Filtro.relieve], ['0.25', '0.5', '1', '1.5', '2']);
+      expect(enviados[Filtro.laplaciano], ['3', '4', '6', '8', '10']);
+    });
+
+    test('con originalDe envía el nivel y no la imagen', () async {
+      await repositorio.aplicar(
+        originalDe: 'p-1',
+        filtro: Filtro.laplaciano,
+        nivel: Filtro.laplaciano.niveles[3],
+      );
+      final cuerpo = pedidas.single.body;
+      expect(parte(cuerpo, 'originalDe'), 'p-1');
+      expect(parte(cuerpo, 'filtro'), 'laplaciano');
+      expect(parte(cuerpo, 'intensidad'), '8');
+      expect(cuerpo, isNot(contains('name="imagen"')));
+    });
+
+    test(
+      'UPS no lleva parámetros y un nivel de otro filtro se rechaza',
+      () async {
+        await repositorio.aplicar(ruta: foto.path, filtro: Filtro.ups);
+        expect(pedidas.single.body, isNot(contains('intensidad')));
+        pedidas.clear();
+        expect(
+          () => repositorio.aplicar(
+            ruta: foto.path,
+            filtro: Filtro.sobel,
+            nivel: Filtro.laplaciano.niveles[0],
+          ),
+          throwsArgumentError,
+        );
+        expect(pedidas, isEmpty);
+      },
+    );
+
+    test('la respuesta con parametros se lee y se reconoce el nivel', () async {
+      responder = (_) => _resp(201, {
+        ..._json('p-9'),
+        'filtro': 'laplaciano',
+        'parametros': {'intensidad': 8.0},
+      });
+      final p = await repositorio.aplicar(
+        ruta: foto.path,
+        filtro: Filtro.laplaciano,
+        nivel: Filtro.laplaciano.niveles[3],
+      );
+      expect(p.parametros, {'intensidad': 8.0});
+      expect(
+        NivelFiltro.deParametros(p.filtro, p.parametros)?.nombre,
+        'Fuerte',
+      );
+    });
+  });
+
   group('reintentar', () {
     Procesamiento fallido({String? original = 'http://servidor/o/p-0.webp'}) =>
         Procesamiento(
@@ -396,6 +511,23 @@ void main() {
       expect(pedidas.last.body, contains('FOTO-ORIGINAL'));
       expect(pedidas.last.body, contains('\r\n\r\nmedia\r\n'));
       expect(p.id, 'p-1');
+    });
+
+    test('un fallido con nivel se reintenta con el mismo nivel', () async {
+      responder = (p) => p.method == 'GET'
+          ? http.Response('FOTO-ORIGINAL', 200)
+          : _resp(201, {..._json('p-1'), 'filtro': 'laplaciano'});
+      await repositorio.reintentar(
+        Procesamiento(
+          id: 'p-0',
+          filtro: Filtro.laplaciano,
+          estado: EstadoProcesamiento.fallo,
+          creado: DateTime(2026, 11, 28),
+          original: 'http://servidor/o/p-0.webp',
+          parametros: const {'intensidad': 4},
+        ),
+      );
+      expect(pedidas.last.body, contains('name="intensidad"\r\n\r\n4\r\n'));
     });
 
     test('sin el original en el servidor no hay qué reintentar', () async {

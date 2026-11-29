@@ -15,12 +15,13 @@ Un elemento se convierte en componente cuando se usa en dos o más páginas. Si 
 | ZoomEnSitio | Zoom con dos dedos sobre la misma foto de una publicación | foto |
 | AvatarUsuario | Foto de perfil | imagen, tamaño |
 | TarjetaPublicacion | Publicación en Inicio y Ver publicación | publicación, acciones |
-| RuedaFiltro | Filtros en editar e historial | filtro, seleccionada, cargando, falló |
+| RuedaFiltro | Filtros en editar e historial | filtro, seleccionada, cargando, bloqueada, falló |
 | ListaPaginada | Toda lista con páginas por cursor ([08](08-datos-y-cache.md#paginación)); también como sliver dentro de un `CustomScrollView` y con un control para volver a pedirla desde el principio | función que pide una página, id del elemento, widgets de fila, de carga, de lista vacía y de fallo |
 | HojaApp (no implementado) | Hojas inferiores; por ahora los comentarios usan una hoja propia | título, contenido |
 | EncabezadoPagina | Flecha y título | título, acción |
 | BotonRedondo | Icono sobre una foto | icono, descripción, acción |
 | SelectorFiltro | Fila de ruedas, en editar | filtro elegido, filtro que se está aplicando, acción |
+| FilaNiveles | Fila de miniaturas de los niveles de un filtro, en editar (vive en la carpeta de la página) | niveles, nivel marcado, nivel que se aplica, acción |
 | EstadoVacio | Sin datos o error con reintento | mensaje, acción |
 
 ## Botones
@@ -31,13 +32,33 @@ Un elemento se convierte en componente cuando se usa en dos o más páginas. Si 
 - El texto es un verbo seguido del objeto cuando hace falta: "Guardar cambios", no "Aceptar".
 
 ## RuedaFiltro
-Círculo de 64 dp. La rueda seleccionada lleva un borde amarillo de 3. Mientras se aplica un filtro, solo esa rueda muestra la imagen oscurecida y un indicador circular, y las demás quedan bloqueadas. Si el filtro falla, muestra un icono de alerta en rojo. "Original" es siempre la primera. En Editar, un toque en la rueda con una solicitud en curso, sea la misma u otra, no envía nada.
+Círculo de 64 dp. La rueda seleccionada lleva un borde amarillo de 3. Mientras se aplica un filtro, solo esa rueda muestra la imagen oscurecida y un indicador circular; las demás quedan bloqueadas: se atenúan (opacidad 0,4) y no responden al toque. Si el filtro falla, muestra un icono de alerta en rojo. "Original" es siempre la primera. En Editar, un toque en la rueda con una solicitud en curso, sea la misma u otra, no envía nada.
 
-| Filtro | Control |
-|---|---|
-| Media | Tres niveles: Bajo, Medio, Fuerte |
-| UPS, Nitidez, Laplaciano, Relieve | Barra de intensidad, se envía al soltar |
-| Sobel | Tres opciones: Horizontal, Vertical, Ambas |
+## Niveles de los filtros
+La persona elige la variante de un filtro por una palabra; el valor numérico o de opción solo viaja al servidor. Cada filtro tiene un único mapa de palabra a valor (`NivelFiltro`), que comparten Editar y cualquier pantalla que muestre la variante usada.
+
+| Filtro | Parámetro | Niveles y valor enviado |
+|---|---|---|
+| Nitidez | `intensidad` (de 0 a 2) | Mínimo `0.25` · Bajo `0.5` · Medio `1` · Fuerte `1.5` · Máximo `2` |
+| Relieve | `intensidad` (de 0 a 2) | Mínimo `0.25` · Bajo `0.5` · Medio `1` · Fuerte `1.5` · Máximo `2` |
+| Laplaciano | `intensidad` (de 3 a 10) | Mínimo `3` · Bajo `4` · Medio `6` · Fuerte `8` · Máximo `10` |
+| Media | `nivel` | Bajo `bajo` (3×3) · Medio `medio` (9×9) · Fuerte `fuerte` (21×21) |
+| Sobel | `direccion` | Horizontal `horizontal` · Vertical `vertical` · Ambas `ambas` |
+| UPS | — | Sin niveles |
+
+El nivel central de cada fila (Medio; Ambas en Sobel) coincide con el valor por defecto del servidor.
+
+**Comportamiento en Editar.**
+- Tocar la rueda de un filtro con niveles abre su fila de miniaturas de ejemplo. Ningún nivel viene marcado, la foto no cambia y no se llama al servidor.
+- Tocar una miniatura aplica ese nivel con una sola solicitud a `POST /procesamientos`; no hay botón Aplicar. Mientras se aplica, la rueda del filtro gira, la miniatura tocada lleva el borde amarillo, el resto de las ruedas y de las miniaturas se atenúa (opacidad 0,4) y no responde, y Publicar queda inactivo. Al terminar, la miniatura queda marcada y Publicar se activa.
+- Volver a tocar un nivel que ya se aplicó muestra su resultado guardado sin llamar al servidor ([caché de la edición](08-datos-y-cache.md#caché-de-la-edición)).
+- UPS no tiene niveles: tocar su rueda aplica el filtro directamente, igual que «Original» vuelve a la foto sin procesar. Ninguno de los dos muestra la fila.
+- Si el servidor rechaza el intento, la fila sigue abierta sin ningún nivel marcado y la foto es la anterior; Reintentar repite el mismo nivel.
+
+**Fila de miniaturas (`FilaNiveles`).**
+- Las miniaturas son fotos de ejemplo fijas, no se generan por cada foto, y tienen las esquinas rectas. Debajo de cada una va el nombre del nivel; la marcada lleva borde amarillo de 3 y su nombre en amarillo.
+- Con tres niveles (Media y Sobel) las miniaturas miden 106 × 72 y ocupan la fila completa. Con cinco miden 100 × 68 y la fila se desliza en horizontal con ajuste a cada miniatura: se ven tres y asoma la cuarta.
+- Cada miniatura lleva una descripción para lectores de pantalla con el filtro y el nivel («Laplaciano, nivel Fuerte»).
 
 ## Estados
 - **Carga:** bloques grises con la forma final del contenido, para que nada cambie de posición. No se muestra una pantalla en blanco.

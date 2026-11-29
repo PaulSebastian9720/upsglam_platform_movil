@@ -10,6 +10,7 @@ import 'package:upsglam_movil/modelos/evento_tiempo_real.dart';
 import 'package:upsglam_movil/modelos/fallo_api.dart';
 import 'package:upsglam_movil/modelos/filtro.dart';
 import 'package:upsglam_movil/modelos/foto.dart';
+import 'package:upsglam_movil/modelos/nivel_filtro.dart';
 import 'package:upsglam_movil/modelos/pagina.dart';
 import 'package:upsglam_movil/modelos/perfil.dart';
 import 'package:upsglam_movil/modelos/procesamiento.dart';
@@ -152,9 +153,11 @@ Procesamiento procesamientoLista(
   Filtro filtro = Filtro.ups,
   DateTime? creado,
   String? publicacionId,
+  NivelFiltro? nivel,
 }) => Procesamiento(
   id: id,
   filtro: filtro,
+  parametros: {if (nivel != null) filtro.parametro!: nivel.valor},
   estado: EstadoProcesamiento.lista,
   publicacionId: publicacionId,
   creado: creado ?? DateTime(2026, 11, 28, 10),
@@ -163,6 +166,13 @@ Procesamiento procesamientoLista(
   resultado: 'http://servidor/r/$id.jpg?firma=1',
   resultadoClave: 'resultados/yo-id/$id.jpg',
 );
+
+/// Un nivel de ejemplo de cada filtro con niveles: el del medio de la fila.
+final nivelMedia = Filtro.media.niveles[1];
+final nivelNitidez = Filtro.nitidez.niveles[2];
+final nivelLaplaciano = Filtro.laplaciano.niveles[2];
+final nivelRelieve = Filtro.relieve.niveles[2];
+final nivelSobel = Filtro.sobel.niveles[2];
 
 /// Un procesamiento que el servidor no pudo terminar.
 Procesamiento procesamientoFallo(String id, {Filtro filtro = Filtro.media}) =>
@@ -200,6 +210,10 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
   /// origen que indicó.
   final peticiones = <({String? ruta, String? originalDe, Filtro filtro})>[];
 
+  /// El valor del nivel que envió cada solicitud de [peticiones], en el mismo
+  /// orden; nulo si no envió ninguno.
+  final niveles = <String?>[];
+
   /// Las solicitudes con su foto subida (nula si se indicó un origen).
   List<({String? ruta, Filtro filtro})> get aplicados => [
     for (final p in peticiones) (ruta: p.ruta, filtro: p.filtro),
@@ -219,8 +233,10 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
     String? ruta,
     String? originalDe,
     required Filtro filtro,
+    NivelFiltro? nivel,
   }) async {
     peticiones.add((ruta: ruta, originalDe: originalDe, filtro: filtro));
+    niveles.add(nivel?.valor);
     try {
       await espera?.future;
       if (errorInesperado != null) throw errorInesperado!;
@@ -235,7 +251,11 @@ class ProcesamientosFalsos implements ProcesamientoRepositorio {
           )) {
         throw const FalloApi(estado: 404, codigo: 'no_encontrado');
       }
-      final nuevo = procesamientoLista('n${++_siguiente}', filtro: filtro);
+      final nuevo = procesamientoLista(
+        'n${++_siguiente}',
+        filtro: filtro,
+        nivel: nivel,
+      );
       historialLista.insert(0, nuevo);
       return nuevo;
     } finally {
