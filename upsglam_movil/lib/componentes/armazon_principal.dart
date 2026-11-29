@@ -23,6 +23,15 @@ class _ArmazonPrincipalState extends State<ArmazonPrincipal> {
     initialLocation: indice == widget.pestanas.currentIndex,
   );
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // La espera de `push` no termina si la cámara se cierra con `go` (por
+    // ejemplo, al publicar). Mientras la cámara está abierta, el armazón deja
+    // de ser la ruta visible; al volver a serlo se libera la protección.
+    if (ModalRoute.of(context)?.isCurrent ?? true) _abriendoCamara = false;
+  }
+
   Future<void> _abrirCamara() async {
     if (_abriendoCamara) return; // un doble toque no la abre dos veces
     _abriendoCamara = true;

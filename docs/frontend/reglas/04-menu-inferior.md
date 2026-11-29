@@ -17,5 +17,6 @@ La aplicación tiene un único menú inferior, global y ubicado en la raíz de l
 | Teclado visible | El menú se oculta mientras el teclado está abierto |
 | Cambio de pestaña | Cada pestaña es una rama que no se vuelve a crear, por lo que conserva el desplazamiento |
 | Doble toque en la bola | Se ignora el segundo toque mientras la navegación está en curso |
+| Cámara cerrada sin volver con Atrás | La protección contra el doble toque se libera cuando el armazón vuelve a ser la ruta visible, no cuando termina la espera de `push`, que no termina si la cámara se cierra con `go` (por ejemplo, al publicar) |
 | Gesto atrás | En Perfil vuelve a Inicio; en Inicio cierra la aplicación |
 | Transición entre páginas | Ninguna página dibuja su propio menú; `BarraPrincipal` solo se usa en las rutas |
