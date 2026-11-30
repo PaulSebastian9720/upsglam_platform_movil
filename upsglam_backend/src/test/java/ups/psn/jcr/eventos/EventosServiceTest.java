@@ -13,6 +13,7 @@ import reactor.test.StepVerifier;
 import ups.psn.jcr.eventos.dto.ComentarioEliminadoEvento;
 import ups.psn.jcr.eventos.dto.ComentarioNuevoEvento;
 import ups.psn.jcr.eventos.dto.MeGustaEvento;
+import ups.psn.jcr.eventos.dto.PublicacionNuevaEvento;
 import ups.psn.jcr.publicaciones.dto.AutorRespuesta;
 import ups.psn.jcr.social.EventoSocial;
 import ups.psn.jcr.social.dto.ComentarioRespuesta;
@@ -89,6 +90,35 @@ class EventosServiceTest {
 				})
 				.thenCancel()
 				.verify(Duration.ofSeconds(2));
+	}
+
+	@Test
+	void unaPublicacionNuevaSeEnviaSoloConSuIdYSuAutor() {
+		StepVerifier.create(servicio.suscribir(OTRO).skip(1))
+				.then(() -> emisor.emitir(new EventoSocial.PublicacionCreada(PUBLICACION, AUTOR, false)))
+				.assertNext(sse -> {
+					assertThat(sse.event()).isEqualTo("publicacion_nueva");
+					assertThat(sse.data()).isEqualTo(new PublicacionNuevaEvento(PUBLICACION.toString(), AUTOR.toString()));
+				})
+				.thenCancel()
+				.verify(Duration.ofSeconds(2));
+	}
+
+	@Test
+	void unaPublicacionNuevaNoLlegaASuAutorPeroSiALosDemas() {
+		var paraAutor = StepVerifier.create(servicio.suscribir(AUTOR).skip(1).take(1)).expectSubscription()
+				.assertNext(sse -> assertThat(((MeGustaEvento) sse.data()).meGusta()).isEqualTo(9))
+				.expectComplete().verifyLater();
+		var paraOtro = StepVerifier.create(servicio.suscribir(OTRO).skip(1).take(2)).expectSubscription()
+				.assertNext(sse -> assertThat(sse.event()).isEqualTo("publicacion_nueva"))
+				.assertNext(sse -> assertThat(sse.event()).isEqualTo("me_gusta"))
+				.expectComplete().verifyLater();
+
+		emisor.emitir(new EventoSocial.PublicacionCreada(PUBLICACION, AUTOR, false));
+		emisor.emitir(new EventoSocial.MeGustaCambiado(PUBLICACION, AUTOR, false, 9));
+
+		paraAutor.verify(Duration.ofSeconds(2));
+		paraOtro.verify(Duration.ofSeconds(2));
 	}
 
 	@Test

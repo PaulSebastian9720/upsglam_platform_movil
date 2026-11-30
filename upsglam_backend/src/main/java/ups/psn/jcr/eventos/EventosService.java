@@ -11,6 +11,7 @@ import reactor.core.publisher.Flux;
 import ups.psn.jcr.eventos.dto.ComentarioEliminadoEvento;
 import ups.psn.jcr.eventos.dto.ComentarioNuevoEvento;
 import ups.psn.jcr.eventos.dto.MeGustaEvento;
+import ups.psn.jcr.eventos.dto.PublicacionNuevaEvento;
 import ups.psn.jcr.social.EventoSocial;
 
 /**
@@ -60,6 +61,8 @@ public class EventosService {
 			case EventoSocial.MeGustaCambiado e -> evento("me_gusta", new MeGustaEvento(publicacion, e.meGusta()));
 			case EventoSocial.ComentarioCreado e -> evento("comentario_nuevo",
 					new ComentarioNuevoEvento(publicacion, e.comentarios(), e.comentario()));
+			case EventoSocial.PublicacionCreada e -> evento("publicacion_nueva",
+					new PublicacionNuevaEvento(publicacion, e.autorPublicacion().toString()));
 			case EventoSocial.ComentarioEliminado e -> evento("comentario_eliminado",
 					new ComentarioEliminadoEvento(publicacion, e.comentarios(), e.comentarioId().toString()));
 		};

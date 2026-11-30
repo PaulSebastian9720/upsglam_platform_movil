@@ -102,6 +102,14 @@ class EmisorEventosSseTest {
 		assertThat(EmisorEventosSse.esVisiblePara(meGusta(privada, 1), esAutor ? AUTOR : OTRO)).isEqualTo(visible);
 	}
 
+	@ParameterizedTest(name = "publicación nueva privada={0}, destinatario autor={1} -> visible={2}")
+	@CsvSource({ "false,true,false", "false,false,true", "true,true,false", "true,false,false" })
+	void unaPublicacionNuevaSoloSeEntregaALosDemasUsuariosYSiEsPublica(boolean privada, boolean esAutor,
+			boolean visible) {
+		EventoSocial nueva = new EventoSocial.PublicacionCreada(PUBLICACION, AUTOR, privada);
+		assertThat(EmisorEventosSse.esVisiblePara(nueva, esAutor ? AUTOR : OTRO)).isEqualTo(visible);
+	}
+
 	@Test
 	void quienSeSuscribeDespuesNoRecibeLosEventosAnteriores() {
 		// Una publicación pública que luego pasa a privada: lo ya emitido no se retiene ni se reenvía.

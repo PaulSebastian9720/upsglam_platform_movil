@@ -7,10 +7,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -31,6 +33,8 @@ import ups.psn.jcr.comun.ErrorApi;
 import ups.psn.jcr.integracion.ClienteStorage;
 import ups.psn.jcr.publicaciones.dto.ActualizarPublicacionPeticion;
 import ups.psn.jcr.publicaciones.dto.CrearPublicacionPeticion;
+import ups.psn.jcr.social.EmisorEventosSociales;
+import ups.psn.jcr.social.EventoSocial;
 
 /** Servicio de publicaciones con dobles del repositorio y de Storage; no usa red ni base de datos. */
 class PublicacionesServiceTest {
@@ -44,13 +48,15 @@ class PublicacionesServiceTest {
 
 	private PublicacionesRepository repositorio;
 	private ClienteStorage storage;
+	private EmisorEventosSociales emisor;
 	private PublicacionesService servicio;
 
 	@BeforeEach
 	void preparar() {
 		repositorio = mock(PublicacionesRepository.class);
 		storage = mock(ClienteStorage.class);
-		servicio = new PublicacionesService(repositorio, storage);
+		emisor = mock(EmisorEventosSociales.class);
+		servicio = new PublicacionesService(repositorio, storage, emisor);
 		when(storage.firmarUrl(anyString(), anyString())).thenAnswer(
 				llamada -> Mono.just("https://firma/" + llamada.getArgument(0) + "/" + llamada.getArgument(1)));
 		when(storage.eliminar(anyString(), any())).thenReturn(Mono.empty());
@@ -362,6 +368,82 @@ class PublicacionesServiceTest {
 				.expectErrorSatisfies(e -> esperaError(e, HttpStatus.NOT_FOUND, "no_encontrado", null))
 				.verify();
 		verifyNoInteractions(repositorio);
+	}
+
+	// Publicaciones nuevas en tiempo real --------------------------------------------------------
+
+	@Test
+	void unaPublicacionPublicaEmiteUnaVezConSuIdYSuAutor() {
+		when(repositorio.publicar(any(), any(), anyString(), anyBoolean()))
+				.thenReturn(Mono.just(new ResultadoPublicar(false, A)));
+		when(repositorio.buscar(A, YO)).thenReturn(Mono.just(fila(A, YO, false, instante(0))));
+
+		StepVerifier.create(servicio.publicar(YO, crear(PROCESAMIENTO.toString(), "[prueba] hola", false)))
+				.expectNextCount(1)
+				.verifyComplete();
+		verify(emisor).emitir(new EventoSocial.PublicacionCreada(A, YO, false));
+		verifyNoMoreInteractions(emisor);
+	}
+
+	@Test
+	void unaPublicacionPrivadaNoEmiteNada() {
+		when(repositorio.publicar(any(), any(), anyString(), anyBoolean()))
+				.thenReturn(Mono.just(new ResultadoPublicar(false, A)));
+		when(repositorio.buscar(A, YO)).thenReturn(Mono.just(fila(A, YO, true, instante(0))));
+
+		StepVerifier.create(servicio.publicar(YO, crear(PROCESAMIENTO.toString(), "[prueba] hola", true)))
+				.expectNextCount(1)
+				.verifyComplete();
+		verifyNoInteractions(emisor);
+	}
+
+	@Test
+	void sinIndicarLaPrivacidadSeEmiteComoPublica() {
+		when(repositorio.publicar(any(), any(), anyString(), anyBoolean()))
+				.thenReturn(Mono.just(new ResultadoPublicar(false, A)));
+		when(repositorio.buscar(A, YO)).thenReturn(Mono.just(fila(A, YO, false, instante(0))));
+
+		StepVerifier.create(servicio.publicar(YO, crear(PROCESAMIENTO.toString(), null, null)))
+				.expectNextCount(1)
+				.verifyComplete();
+		verify(emisor).emitir(new EventoSocial.PublicacionCreada(A, YO, false));
+	}
+
+	@Test
+	void unaPublicacionRechazadaNoEmiteNada() {
+		when(repositorio.publicar(any(), any(), anyString(), anyBoolean()))
+				.thenReturn(Mono.just(new ResultadoPublicar(true, null)));
+
+		StepVerifier.create(servicio.publicar(YO, crear(PROCESAMIENTO.toString(), "x", false)))
+				.expectError(ErrorApi.class)
+				.verify();
+		verifyNoInteractions(emisor);
+	}
+
+	@Test
+	void siElEmisorFallaLaPublicacionSigueSiendoCorrecta() {
+		when(repositorio.publicar(any(), any(), anyString(), anyBoolean()))
+				.thenReturn(Mono.just(new ResultadoPublicar(false, A)));
+		when(repositorio.buscar(A, YO)).thenReturn(Mono.just(fila(A, YO, false, instante(0))));
+		doThrow(new IllegalStateException("sin flujo")).when(emisor).emitir(any());
+
+		StepVerifier.create(servicio.publicar(YO, crear(PROCESAMIENTO.toString(), "x", false)))
+				.assertNext(p -> assertThat(p.id()).isEqualTo(A.toString()))
+				.verifyComplete();
+	}
+
+	@Test
+	void editarYEliminarNoEmitenNada() {
+		when(repositorio.actualizar(any(), any(), any(), any())).thenReturn(Mono.just(1L));
+		when(repositorio.buscar(A, YO)).thenReturn(Mono.just(fila(A, YO, false, instante(0))));
+		when(repositorio.eliminar(A, YO)).thenReturn(Mono.just(
+				new PublicacionEliminada("resultados/" + YO + "/" + A + ".jpg", true)));
+
+		StepVerifier.create(servicio.actualizar(YO, A.toString(), new ActualizarPublicacionPeticion("nuevo", false)))
+				.expectNextCount(1)
+				.verifyComplete();
+		StepVerifier.create(servicio.eliminar(YO, A.toString())).verifyComplete();
+		verifyNoInteractions(emisor);
 	}
 
 	// Actualizar ------------------------------------------------------------------------------

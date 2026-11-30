@@ -18,7 +18,7 @@ import ups.psn.jcr.social.EmisorEventosSociales;
 import ups.psn.jcr.social.EventoSocial;
 
 /**
- * Difusión en memoria de los cambios de me gusta y comentarios. Reemplaza al emisor por defecto de
+ * Difusión en memoria de los cambios de me gusta y comentarios y de las publicaciones nuevas. Reemplaza al emisor por defecto de
  * {@code social/}: {@code SocialService} sigue llamando a {@link #emitir(EventoSocial)} una vez por
  * cambio, ya confirmado en la base de datos, y cada conexión de {@code GET /eventos} recibe su propio
  * {@link #flujo(UUID)} filtrado.
@@ -88,8 +88,14 @@ public class EmisorEventosSse implements EmisorEventosSociales, ApplicationListe
 		return salida.currentSubscriberCount();
 	}
 
-	/** Una publicación privada solo interesa a su autor; una pública, a cualquier usuario con sesión. */
+	/**
+	 * Una publicación privada solo interesa a su autor; una pública, a cualquier usuario con sesión.
+	 * Una publicación nueva es la excepción: se avisa a los demás usuarios y nunca a su autor.
+	 */
 	static boolean esVisiblePara(EventoSocial evento, UUID usuario) {
+		if (evento instanceof EventoSocial.PublicacionCreada) {
+			return !evento.privada() && !evento.autorPublicacion().equals(usuario);
+		}
 		return !evento.privada() || evento.autorPublicacion().equals(usuario);
 	}
 

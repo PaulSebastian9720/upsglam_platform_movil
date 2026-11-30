@@ -23,6 +23,8 @@ import ups.psn.jcr.publicaciones.dto.ActualizarPublicacionPeticion;
 import ups.psn.jcr.publicaciones.dto.AutorRespuesta;
 import ups.psn.jcr.publicaciones.dto.CrearPublicacionPeticion;
 import ups.psn.jcr.publicaciones.dto.PublicacionRespuesta;
+import ups.psn.jcr.social.EmisorEventosSociales;
+import ups.psn.jcr.social.EventoSocial;
 
 /**
  * Reglas de las publicaciones (api.md §7): publicar un procesamiento propio, Inicio, publicaciones
@@ -51,15 +53,19 @@ public class PublicacionesService {
 
 	private final PublicacionesRepository repositorio;
 	private final ClienteStorage storage;
+	private final EmisorEventosSociales emisor;
 
-	public PublicacionesService(PublicacionesRepository repositorio, ClienteStorage storage) {
+	public PublicacionesService(PublicacionesRepository repositorio, ClienteStorage storage,
+			EmisorEventosSociales emisor) {
 		this.repositorio = repositorio;
 		this.storage = storage;
+		this.emisor = emisor;
 	}
 
 	/**
 	 * Publica un procesamiento del usuario. La imagen de la publicación es el resultado del
-	 * procesamiento; no se copia.
+	 * procesamiento; no se copia. Una publicación pública se difunde en tiempo real a los demás
+	 * usuarios conectados; una privada no se difunde.
 	 *
 	 * @throws ErrorApi 422 {@code campo_invalido} si el cuerpo no es válido; 404 {@code no_encontrado}
 	 *         si el procesamiento no existe o es ajeno; 409 {@code procesamiento_no_listo} si no está
@@ -75,6 +81,10 @@ public class PublicacionesService {
 					.switchIfEmpty(Mono.error(() -> noEncontrada("El procesamiento no existe")))
 					.flatMap(resultado -> {
 						if (resultado.publicacionId() != null) {
+							// La publicación ya está confirmada: se avisa aunque falle el detalle de la respuesta.
+							if (!privada) {
+								emitirNueva(resultado.publicacionId(), actor);
+							}
 							return detalleDe(resultado.publicacionId(), actor);
 						}
 						return Mono.error(resultado.yaPublicado() ? yaPublicado() : noListo());
@@ -156,6 +166,16 @@ public class PublicacionesService {
 	}
 
 	// Auxiliares ---------------------------------------------------------------------------------
+
+	/** Difunde una publicación pública nueva; un fallo del emisor se registra y no altera la respuesta. */
+	private void emitirNueva(UUID publicacion, UUID autor) {
+		try {
+			emisor.emitir(new EventoSocial.PublicacionCreada(publicacion, autor, false));
+		}
+		catch (RuntimeException e) {
+			registro.warn("No se pudo emitir la publicación nueva {}", publicacion);
+		}
+	}
 
 	private Mono<PublicacionRespuesta> detalleDe(UUID id, UUID actor) {
 		return repositorio.buscar(id, actor)
