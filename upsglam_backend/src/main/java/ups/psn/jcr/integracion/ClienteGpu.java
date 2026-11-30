@@ -288,7 +288,7 @@ public class ClienteGpu {
 				: error.getClass().getSimpleName());
 	}
 
-	/** Cuerpo de error del servicio (servicio-gpu.md §6). */
+	/** Cuerpo de error del servicio (servicio-gpu/api.md §2). */
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	record ErrorServicio(String id, String error, String detalle) {
 	}

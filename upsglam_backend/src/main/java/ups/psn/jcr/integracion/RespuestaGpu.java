@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Respuesta 200 de {@code POST /api/procesar} del servicio de GPU (servicio-gpu.md §7.1). Los
+ * Respuesta 200 de {@code POST /api/procesar} del servicio de GPU (servicio-gpu/api.md §1.1). Los
  * nombres de campo son los del servicio; esta clase no se devuelve a la aplicación.
  *
  * @param id           identificador de la solicitud en el servicio; sirve para descargar el resultado

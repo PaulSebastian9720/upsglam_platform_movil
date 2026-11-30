@@ -83,5 +83,12 @@ Para probar otra dirección, como el contenedor en otro puerto, se pasa como arg
 
 ## Documentación
 
-Contrato REST, filtros, parámetros, límites y errores en
-[docs/backend/servicio-gpu.md](../docs/backend/servicio-gpu.md).
+Visión general, entorno y arquitectura en
+[docs/backend/servicio-gpu.md](../docs/backend/servicio-gpu.md), que enlaza el detalle por tema:
+
+- [Filtros](../docs/backend/servicio-gpu/filtros.md): parámetros y ejemplo de cálculo.
+- [Ejecución en GPU](../docs/backend/servicio-gpu/ejecucion.md): kernels, lanzamiento, memoria,
+  concurrencia y métricas.
+- [API](../docs/backend/servicio-gpu/api.md): contrato REST, límites y errores.
+- [Validación](../docs/backend/servicio-gpu/validacion.md): pruebas y normas para modificar el
+  servicio.

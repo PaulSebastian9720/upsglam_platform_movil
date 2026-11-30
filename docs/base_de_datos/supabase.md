@@ -88,7 +88,7 @@ Migración: [`20261126120000_esquema.sql`](../../infra/supabase/migrations/20261
 
 ### Correspondencia con el servicio de GPU
 
-Respuesta de `POST /api/procesar` ([servicio-gpu.md §7.1](../backend/servicio-gpu.md)):
+Respuesta de `POST /api/procesar` ([servicio-gpu/api.md §1.1](../backend/servicio-gpu/api.md)):
 
 | Campo de la respuesta | Columna |
 |---|---|
