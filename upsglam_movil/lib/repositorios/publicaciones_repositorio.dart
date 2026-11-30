@@ -36,21 +36,37 @@ class PublicacionesRepositorio {
   Stream<CambioPublicacion> get contadores => _contadores.stream;
   final _contadores = StreamController<CambioPublicacion>.broadcast();
 
+  /// Las publicaciones nuevas que otras personas hacen públicas, una por
+  /// evento de tiempo real. No son un cambio de contadores: Inicio las cuenta
+  /// para avisar y no las agrega a la lista por su cuenta.
+  Stream<PublicacionNuevaRemota> get nuevas => _nuevas.stream;
+  final _nuevas = StreamController<PublicacionNuevaRemota>.broadcast();
+
   /// Avisa cuando se restablece la conexión de tiempo real tras un corte: lo
   /// ocurrido entretanto no se reenvía, así que las pantallas vuelven a pedir
   /// lo que muestran.
   Stream<void> get reconectado => _eventos?.reconectado ?? const Stream.empty();
 
-  void _alEvento(EventoTiempoReal evento) => _contadores.add(switch (evento) {
-    MeGustaRemoto() => CambioPublicacion(
-      publicacionId: evento.publicacionId,
-      meGusta: evento.meGusta,
-    ),
-    EventoComentario() => CambioPublicacion(
-      publicacionId: evento.publicacionId,
-      comentarios: evento.comentarios,
-    ),
-  });
+  void _alEvento(EventoTiempoReal evento) {
+    switch (evento) {
+      case PublicacionNuevaRemota():
+        _nuevas.add(evento);
+      case MeGustaRemoto():
+        _contadores.add(
+          CambioPublicacion(
+            publicacionId: evento.publicacionId,
+            meGusta: evento.meGusta,
+          ),
+        );
+      case EventoComentario():
+        _contadores.add(
+          CambioPublicacion(
+            publicacionId: evento.publicacionId,
+            comentarios: evento.comentarios,
+          ),
+        );
+    }
+  }
 
   /// Publica el resultado de un procesamiento terminado. La foto no se
   /// vuelve a subir: el servidor usa la del procesamiento.

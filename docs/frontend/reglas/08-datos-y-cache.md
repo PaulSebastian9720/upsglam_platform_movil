@@ -1,11 +1,11 @@
 # Datos, paginación y caché
 
-**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE). El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)) y el perfil propio se recuerda en memoria mientras dura la sesión ([caché del perfil propio](#caché-del-perfil-propio)). El historial se muestra agrupado por foto y la página de cada foto trae la ficha técnica de GPU de sus filtros ([Historial por foto](#historial-por-foto)).
+**Estado:** los perfiles, el avatar, los seguidores, el procesamiento de fotos, el historial, las publicaciones, los me gusta y los comentarios se leen y se escriben en el backend, con paginación por cursor mediante `ListaPaginada` en todas las listas. Los me gusta y los comentarios de otras personas se reciben en tiempo real por eventos del servidor (SSE), y Inicio avisa de las publicaciones nuevas de otras personas con una pastilla. El caché en el teléfono (disco) no está implementado; mientras tanto, la clave de cada imagen se usa en el caché de imágenes en memoria de Flutter, la edición de una foto recuerda en memoria los filtros que ya aplicó ([caché de la edición](#caché-de-la-edición)) y el perfil propio se recuerda en memoria mientras dura la sesión ([caché del perfil propio](#caché-del-perfil-propio)). El historial se muestra agrupado por foto y la página de cada foto trae la ficha técnica de GPU de sus filtros ([Historial por foto](#historial-por-foto)).
 
 ## Carga dinámica
 - Primero se muestra lo guardado y después se actualiza con la red. El repositorio es el único que decide de dónde salen los datos ([patrón oficial](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)).
 - Las listas se construyen a medida que se muestran, con constructores perezosos ([fuente](https://docs.flutter.dev/cookbook/lists/long-lists)).
-- No se usa el gesto de deslizar hacia abajo para actualizar. Las pantallas se recargan al volver de otra que pudo cambiar sus datos, o cuando el repositorio notifica un cambio (publicar, editar o eliminar).
+- El gesto de deslizar hacia abajo para actualizar se usa solo en Inicio ([Publicaciones nuevas en Inicio](#publicaciones-nuevas-en-inicio)). Ninguna otra pantalla lo ofrece: se recargan al volver de otra que pudo cambiar sus datos, o cuando el repositorio notifica un cambio (publicar, editar o eliminar).
 - Los cambios propios, como dar me gusta o cambiar la privacidad, se reflejan de inmediato y se revierten si el servidor responde con error. Mientras un me gusta está en camino, otro toque sobre la misma publicación no envía nada. Al responder el servidor, el total queda como lo cuenta el servidor.
 
 ## Paginación
@@ -39,6 +39,7 @@ Las rutas y los campos coinciden con el [contrato del backend](../../backend/api
 - Los elementos repetidos se descartan por id.
 - Si una página falla, se conserva lo cargado y se ofrece reintentar esa página.
 - Actualizar reemplaza la primera página y descarta los cursores.
+- `ControlListaPaginada.recargar` devuelve un futuro que termina cuando la primera página llega o falla, y también si la lista se cierra o se vuelve a recargar antes. Quien necesita saber cuándo terminó, como el indicador de recarga de Inicio, lo espera; los demás lo ignoran.
 - Se usa la biblioteca `infinite_scroll_pagination` ([fuente](https://pub.dev/documentation/infinite_scroll_pagination/latest/)), que no impone una estrategia y admite cursores. Las páginas la usan a través del componente `ListaPaginada`, nunca directamente.
 
 **`ListaPaginada`** (`componentes/lista_paginada.dart`)
@@ -89,7 +90,7 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 - Las publicaciones traen `imagenClave`, que se usa como clave de caché de la foto igual que en el historial.
 
 ## Tiempo real
-`GET /eventos` es un flujo de eventos del servidor (`text/event-stream`) que avisa los cambios de me gusta y de comentarios de las publicaciones que la persona puede ver, también los propios. Las rutas y los campos son los del [contrato del backend](../../backend/api.md#10-tiempo-real).
+`GET /eventos` es un flujo de eventos del servidor (`text/event-stream`) que avisa los cambios de me gusta y de comentarios de las publicaciones que la persona puede ver, también los propios, y las publicaciones públicas nuevas de otras personas. Las rutas y los campos son los del [contrato del backend](../../backend/api.md#10-tiempo-real).
 
 `EventosService` (`lib/servicios/eventos_service.dart`) mantiene la conexión mientras hay sesión y la cierra al cerrarla ([07](07-sesion-y-token.md#flujo)); el flujo y el token pasan por `ApiService.abrirEventos`.
 
@@ -98,13 +99,25 @@ En el perfil, `usuario` es único y no se puede cambiar. `correo` solo se incluy
 | `me_gusta` | `publicacionId`, `meGusta` | Cambia el total de la tarjeta en Inicio y en Ver publicación. El evento no dice si el me gusta es mío, así que cada pantalla conserva el suyo |
 | `comentario_nuevo` | `publicacionId`, `comentarios`, `comentario` | Cambia el número de comentarios de la tarjeta; si la hoja de esa publicación está abierta, el comentario aparece al final |
 | `comentario_eliminado` | `publicacionId`, `comentarios`, `comentarioId` | Cambia el número de comentarios; si la hoja está abierta, el comentario desaparece |
+| `publicacion_nueva` | `publicacionId`, `autorId` | Inicio suma un aviso a la pastilla de publicaciones nuevas ([Publicaciones nuevas en Inicio](#publicaciones-nuevas-en-inicio)). Solo se envía de publicaciones públicas y no a su autor; aun así, la aplicación ignora el evento cuyo `autorId` es la cuenta con sesión |
 
-- Los repositorios entregan los cambios: `PublicacionesRepositorio.contadores` (me gusta confirmados por el servidor y eventos, con los totales que cambiaron) y `ComentariosRepositorio.eventos` (comentarios nuevos y eliminados). Los controladores de Inicio, Ver publicación y Comentarios los aplican; ninguna pantalla abre la conexión por su cuenta.
+- Los repositorios entregan los cambios: `PublicacionesRepositorio.contadores` (me gusta confirmados por el servidor y eventos, con los totales que cambiaron), `PublicacionesRepositorio.nuevas` (publicaciones nuevas de otras personas) y `ComentariosRepositorio.eventos` (comentarios nuevos y eliminados). Los controladores de Inicio, Ver publicación y Comentarios los aplican; ninguna pantalla abre la conexión por su cuenta.
 - El número que trae el evento es el total del servidor; la aplicación nunca suma ni resta por su cuenta. Mientras un me gusta propio está en camino, los totales de me gusta que lleguen sobre esa publicación se ignoran, porque el de la respuesta es el último.
 - Quien comenta también recibe su propio evento. Cada comentario se muestra una sola vez: la hoja descarta por id los que ya mostró por la respuesta de enviar, por el evento o por una página, y un comentario eliminado no vuelve a mostrarse aunque otra página lo traiga. Si, al eliminarse comentarios, no queda ninguno visible, la hoja vuelve a mostrar «Aún no hay comentarios. Escribe el primero.»; y si llega un comentario a una hoja vacía, el aviso se quita y el comentario se ve.
 - Un evento desconocido o mal formado se ignora; los demás siguen llegando.
 - **Reconexión.** Si la conexión se cierra o falla, se vuelve a abrir con una espera creciente: 1, 2, 4, 8 y 16 segundos, y después 30 como máximo. La espera vuelve a empezar cuando el servidor confirma la conexión (`: conectado`). Una conexión que no recibe nada durante 70 segundos, más del doble del mantenimiento de 25 segundos del servidor, se da por perdida y se reabre. Un 401 se trata como en las demás rutas: se renueva el token una vez y, si no se puede, se cierra la sesión.
-- **Datos perdidos.** El servidor no reenvía lo ocurrido mientras no hubo conexión. Cuando la conexión se restablece tras un corte, Inicio vuelve a pedir su lista, Ver publicación vuelve a pedir la publicación y la hoja de comentarios vuelve a pedir la primera página y descarta lo recibido por eventos. La primera conexión de la sesión no recarga nada.
+- **Datos perdidos.** El servidor no reenvía lo ocurrido mientras no hubo conexión. Cuando la conexión se restablece tras un corte, Inicio vuelve a pedir su lista y descarta el aviso de publicaciones nuevas, Ver publicación vuelve a pedir la publicación y la hoja de comentarios vuelve a pedir la primera página y descarta lo recibido por eventos. La primera conexión de la sesión no recarga nada.
+
+## Publicaciones nuevas en Inicio
+Cuando otra persona publica, Inicio no agrega la foto a la lista, para no mover lo que se está viendo: avisa con una pastilla y la persona decide cuándo recargar.
+
+**Cuenta de avisos.** `InicioController` guarda en memoria los ids de las publicaciones nuevas que llegaron por `publicacion_nueva`, sin repetidos. Se ignora el evento de la propia cuenta (`autorId` igual al de la sesión) y el de una publicación que la lista ya trajo; una página cargada quita de los avisos las publicaciones que contiene. Los avisos se acumulan mientras la persona está en otra pestaña o en una pantalla abierta encima, porque el controlador de Inicio sigue vivo en la pestaña; se descartan al recargar, al restablecerse la conexión de tiempo real y al cerrar la sesión, que cierra el controlador. Una cuenta que inicia sesión después empieza sin avisos.
+
+**Pastilla** (`AvisoPublicacionesNuevas`, `lib/paginas/inicio/`). Solo texto, sin icono: «1 publicación nueva» o «N publicaciones nuevas». Va centrada, a 128 dp del borde inferior de la pantalla, sobre el menú, y solo aparece con Inicio a la vista: en otra pestaña no se muestra y reaparece al volver. Mide 44 de alto, con radio 22 y 20 de relleno a cada lado. Fondo y borde de 1 son los de los campos del tema, el texto va en Figtree 600 de 15 y un anillo de 4 del color del fondo la separa de las fotos; ningún color se escribe en la pantalla.
+
+**Al tocarla**, la lista sube al tope, vuelve a pedir la primera página y la pastilla desaparece.
+
+**Deslizar hacia abajo para recargar** (solo en Inicio). Jalar hacia abajo con la lista en el tope recarga desde la primera página y también quita la pastilla. Se usa `CupertinoSliverRefreshControl` con el desplazamiento con rebote, también en Android, porque sin rebote la lista no cede al jalón. El encabezado de Inicio es un sliver de alto fijo (`SliverPersistentHeader` que se desplaza con la lista) porque el control solo recibe el jalón si lo precede un sliver así. Mientras recarga, la lista baja 72 dp y en ese espacio, entre el encabezado y la lista, aparece `IndicadorRecarga`: un círculo de 44 con el color de los campos, un aro del color del borde y un arco amarillo de un cuarto de vuelta que gira una vuelta cada 0,9 s. El círculo se mantiene al menos 2 s desde que se suelta el jalón, o hasta que termine la recarga si tarda más. La recarga se dispara al soltar después de jalar la lista unos 100 dp.
 
 ## Procesamiento e historial
 `ProcesamientoRepositorio` es la única fuente de ambos:

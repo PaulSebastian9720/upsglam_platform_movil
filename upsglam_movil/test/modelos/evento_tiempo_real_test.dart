@@ -44,6 +44,39 @@ void main() {
       expect(e.comentarioId, 'c1');
     });
 
+    test('lee una publicación nueva con su autor', () {
+      final e =
+          EventoTiempoReal.deSse(
+                'publicacion_nueva',
+                '{"publicacionId": "p9", "autorId": "u2"}',
+              )!
+              as PublicacionNuevaRemota;
+      expect(e.publicacionId, 'p9');
+      expect(e.autorId, 'u2');
+    });
+
+    test('una publicación nueva sin autor o sin id es un evento mal '
+        'formado', () {
+      expect(
+        () => EventoTiempoReal.deSse(
+          'publicacion_nueva',
+          '{"publicacionId": "p9"}',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => EventoTiempoReal.deSse('publicacion_nueva', '{"autorId": "u2"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => EventoTiempoReal.deSse(
+          'publicacion_nueva',
+          '{"publicacionId": "p9", "autorId": 7}',
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('un tipo desconocido se ignora', () {
       expect(EventoTiempoReal.deSse('otro', 'no importa'), isNull);
       expect(EventoTiempoReal.deSse('message', '{}'), isNull);

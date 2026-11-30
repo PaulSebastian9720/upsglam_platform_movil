@@ -275,10 +275,90 @@ void main() {
       expect(find.text('fila 2'), findsOneWidget);
     });
 
-    testWidgets('sin la lista en pantalla, recargar no hace nada', (
-      tester,
+    testWidgets('sin la lista en pantalla, recargar no hace nada y termina '
+        'de inmediato', (tester) async {
+      await ControlListaPaginada().recargar();
+    });
+
+    Future<void> montarLenta(
+      WidgetTester tester,
+      ControlListaPaginada control,
+      List<Completer<Pagina<int>>> lentas,
     ) async {
-      ControlListaPaginada().recargar();
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListaPaginada<int>(
+              control: control,
+              cargarPagina: (cursor) {
+                final c = Completer<Pagina<int>>();
+                lentas.add(c);
+                return c.future;
+              },
+              id: (n) => '$n',
+              construir: (_, n) => SizedBox(height: 50, child: Text('fila $n')),
+              cargando: (_) => const Text('cargando'),
+              vacia: (_) => const Text('vacía'),
+              fallo: (_, reintentar) => const Text('falló'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      lentas.single.complete(_pagina([1, 2]));
+      await tester.pump();
+    }
+
+    testWidgets('el futuro de recargar termina cuando llega la primera '
+        'página', (tester) async {
+      final control = ControlListaPaginada();
+      final lentas = <Completer<Pagina<int>>>[];
+      await montarLenta(tester, control, lentas);
+      var terminada = false;
+      unawaited(control.recargar().then((_) => terminada = true));
+      await tester.pump();
+      expect(lentas, hasLength(2));
+      expect(terminada, isFalse);
+      lentas[1].complete(_pagina([3]));
+      await tester.pump();
+      await tester.pump();
+      expect(terminada, isTrue);
+    });
+
+    testWidgets('el futuro de recargar termina también si la primera página '
+        'falla', (tester) async {
+      final control = ControlListaPaginada();
+      final lentas = <Completer<Pagina<int>>>[];
+      await montarLenta(tester, control, lentas);
+      var terminada = false;
+      unawaited(control.recargar().then((_) => terminada = true));
+      await tester.pump();
+      lentas[1].completeError(const FalloApi(estado: 503));
+      await tester.pump();
+      await tester.pump();
+      expect(terminada, isTrue);
+      expect(find.text('falló'), findsOneWidget);
+    });
+
+    testWidgets('una recarga que se reemplaza o una lista que se cierra no '
+        'deja nada esperando', (tester) async {
+      final control = ControlListaPaginada();
+      final lentas = <Completer<Pagina<int>>>[];
+      await montarLenta(tester, control, lentas);
+      var primera = false;
+      var segunda = false;
+      unawaited(control.recargar().then((_) => primera = true));
+      await tester.pump();
+      unawaited(control.recargar().then((_) => segunda = true));
+      await tester.pump();
+      expect(primera, isTrue); // la segunda la reemplazó
+      expect(segunda, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(segunda, isTrue); // la lista se cerró
     });
   });
 

@@ -6,7 +6,9 @@ import 'package:upsglam_movil/app.dart';
 import 'package:upsglam_movil/componentes/app_alerta.dart';
 import 'package:upsglam_movil/modelos/fallo_sesion.dart';
 import 'package:upsglam_movil/paginas/configuracion/configuracion_page.dart';
+import 'package:upsglam_movil/paginas/inicio/aviso_publicaciones_nuevas.dart';
 import 'package:upsglam_movil/paginas/inicio/inicio_page.dart';
+import 'package:upsglam_movil/paginas/perfil/perfil_page.dart';
 import 'package:upsglam_movil/paginas/login/login_page.dart';
 import 'package:upsglam_movil/paginas/registro/registro_page.dart';
 import 'package:upsglam_movil/rutas/rutas.dart';
@@ -17,9 +19,11 @@ import '../repositorios_falsos.dart';
 
 void main() {
   late SesionFalsa sesion;
+  late PublicacionesFalsas publicaciones;
 
   Future<void> abrir(WidgetTester tester, {bool conSesion = false}) async {
     sesion = SesionFalsa(conSesion: conSesion);
+    publicaciones = PublicacionesFalsas();
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -29,7 +33,7 @@ void main() {
         perfiles: PerfilesFalsos(),
         seguidos: SeguidosFalsos(),
         procesamientos: ProcesamientosFalsos(),
-        publicaciones: PublicacionesFalsas(),
+        publicaciones: publicaciones,
         comentarios: ComentariosFalsos(),
         fotos: FotosFalsas(),
       ),
@@ -101,6 +105,38 @@ void main() {
       expect(sesion.cierres, 1);
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(ConfiguracionPage), findsNothing);
+    });
+  });
+
+  group('avisos de publicaciones nuevas', () {
+    testWidgets('los avisos esperan en otra pestaña, y la pastilla aparece al '
+        'volver a Inicio', (tester) async {
+      await abrir(tester, conSesion: true);
+      await tester.tap(find.bySemanticsLabel('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PerfilPage), findsOneWidget);
+      publicaciones.emitirNueva('n1');
+      publicaciones.emitirNueva('n2');
+      await tester.pumpAndSettle();
+      expect(find.byType(AvisoPublicacionesNuevas), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Inicio'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 publicaciones nuevas'), findsOneWidget);
+    });
+
+    testWidgets('al cerrar la sesión se descartan, y otra sesión empieza sin '
+        'avisos', (tester) async {
+      await abrir(tester, conSesion: true);
+      publicaciones.emitirNueva('n1');
+      await tester.pumpAndSettle();
+      expect(find.text('1 publicación nueva'), findsOneWidget);
+      await irA(tester, Rutas.configuracion);
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      await iniciar(tester);
+      expect(find.byType(InicioPage), findsOneWidget);
+      expect(find.byType(AvisoPublicacionesNuevas), findsNothing);
     });
   });
 

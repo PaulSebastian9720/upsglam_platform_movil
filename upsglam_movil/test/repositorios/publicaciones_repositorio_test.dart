@@ -424,6 +424,17 @@ void main() {
       },
     );
 
+    test('una publicación nueva sale por su propio flujo, no por los '
+        'contadores', () async {
+      final nuevas = <PublicacionNuevaRemota>[];
+      repo.nuevas.listen(nuevas.add);
+      eventos.emitir(const PublicacionNuevaRemota('p9', 'u2'));
+      await pasar();
+      expect(nuevas.single.publicacionId, 'p9');
+      expect(nuevas.single.autorId, 'u2');
+      expect(recibidos, isEmpty);
+    });
+
     test('reenvía el aviso de reconexión', () async {
       var avisos = 0;
       repo.reconectado.listen((_) => avisos++);

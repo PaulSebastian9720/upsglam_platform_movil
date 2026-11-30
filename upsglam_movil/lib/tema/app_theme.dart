@@ -151,6 +151,23 @@ abstract final class AppMedida {
   static const aroApilado = 2.0; // separa un resultado del que tiene debajo
   static const miniaturaFiltro = 60.0; // filtros de la página de la foto
   static const bordeMiniatura = 3.0;
+  static const avisoAlto = 44.0; // pastilla de publicaciones nuevas
+  static const avisoAbajo = 128.0; // distancia al borde inferior de la pantalla
+  static const avisoRelleno = 20.0; // a cada lado del texto
+  static const avisoBorde = 1.0;
+  static const avisoAnillo = 4.0; // separa la pastilla del contenido
+  static const recargaCirculo = 44.0; // indicador de recarga de Inicio
+  static const recargaEspacio = 72.0; // cuánto baja la lista mientras recarga
+  static const recargaDisparo = 100.0; // cuánto hay que jalar para recargar
+  static const recargaGiro = 26.0; // aro y arco dentro del círculo
+  static const recargaGrosor = 3.0;
+}
+
+/// Tiempos de los gestos y avisos que no son una transición de página.
+abstract final class AppDuracion {
+  static const vueltaRecarga = Duration(milliseconds: 900);
+  static const aviso = Duration(milliseconds: 180); // aparece y desaparece
+  static const subirAlTope = Duration(milliseconds: 300);
 }
 
 /// La ficha técnica de una foto: una consola oscura, igual en los dos temas.

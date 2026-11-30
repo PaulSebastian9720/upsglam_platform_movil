@@ -123,6 +123,146 @@ void main() {
     });
   });
 
+  group('InicioController con publicaciones nuevas', () {
+    late InicioController inicio;
+
+    setUp(() => inicio = InicioController(publicaciones, perfiles, seguidos));
+    tearDown(() => inicio.dispose());
+
+    test('empieza sin avisos', () {
+      expect(inicio.nuevas, 0);
+    });
+
+    test('cuenta las publicaciones nuevas de otras personas', () async {
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(inicio.nuevas, 1);
+      publicaciones.emitirNueva('n2', autorId: 'u3');
+      await _pasar();
+      expect(inicio.nuevas, 2);
+    });
+
+    test('avisa a quien escucha cada vez que cambia el número', () async {
+      var avisos = 0;
+      inicio.addListener(() => avisos++);
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(avisos, 1);
+    });
+
+    test('ignora una publicación de mi propia cuenta', () async {
+      publicaciones.emitirNueva('mia', autorId: perfiles.miId);
+      await _pasar();
+      expect(inicio.nuevas, 0);
+    });
+
+    test('no cuenta dos veces el mismo id', () async {
+      var avisos = 0;
+      inicio.addListener(() => avisos++);
+      publicaciones.emitirNueva('n1');
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(inicio.nuevas, 1);
+      expect(avisos, 1);
+    });
+
+    test('recargar descarta los avisos y vuelve a pedir la primera '
+        'página', () async {
+      await inicio.pagina(null);
+      publicaciones.emitirNueva('n1');
+      publicaciones.emitirNueva('n2');
+      await _pasar();
+      expect(inicio.nuevas, 2);
+      await inicio.recargar();
+      expect(inicio.nuevas, 0);
+    });
+
+    test('tras recargar, un aviso nuevo vuelve a contar', () async {
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      await inicio.recargar();
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(inicio.nuevas, 1);
+    });
+
+    test('al reconectar el tiempo real no queda un aviso fantasma', () async {
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(inicio.nuevas, 1);
+      publicaciones.reconectar();
+      await _pasar();
+      expect(inicio.nuevas, 0);
+    });
+
+    test(
+      'un aviso de una publicación que la lista ya trajo no cuenta',
+      () async {
+        await inicio.pagina(null); // trae «a» y «b»
+        publicaciones.emitirNueva('a');
+        await _pasar();
+        expect(inicio.nuevas, 0);
+      },
+    );
+
+    test('un aviso anotado antes de que la lista lo traiga se quita al '
+        'cargarla', () async {
+      publicaciones.emitirNueva('b');
+      await _pasar();
+      expect(inicio.nuevas, 1);
+      await inicio.pagina(null);
+      expect(inicio.nuevas, 0);
+    });
+
+    test(
+      'un aviso de otra publicación se conserva al cargar una página',
+      () async {
+        publicaciones.emitirNueva('n1');
+        await _pasar();
+        await inicio.pagina(null);
+        expect(inicio.nuevas, 1);
+      },
+    );
+
+    test('los avisos se acumulan aunque Inicio no esté a la vista, porque '
+        'viven en el controlador', () async {
+      // Otra pestaña abierta no cierra el controlador de Inicio.
+      for (var i = 0; i < 3; i++) {
+        publicaciones.emitirNueva('n$i');
+      }
+      await _pasar();
+      expect(inicio.nuevas, 3);
+    });
+
+    test('un controlador nuevo, como el de otra sesión, empieza sin '
+        'avisos', () async {
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      inicio.dispose();
+      inicio = InicioController(publicaciones, perfiles, seguidos);
+      expect(inicio.nuevas, 0);
+    });
+
+    test('al cerrar la pantalla deja de escuchar los avisos', () async {
+      final otro = InicioController(publicaciones, perfiles, seguidos)
+        ..dispose();
+      publicaciones.emitirNueva('n1');
+      await _pasar();
+      expect(otro.nuevas, 0);
+    });
+
+    testWidgets('recargar al deslizar espera al menos el tiempo mínimo', (
+      tester,
+    ) async {
+      var terminada = false;
+      unawaited(inicio.recargarDeslizando().then((_) => terminada = true));
+      await tester.pump(InicioController.recargaMinima * 0.9);
+      expect(terminada, isFalse);
+      await tester.pump(InicioController.recargaMinima * 0.2);
+      expect(terminada, isTrue);
+    });
+  });
+
   group('PublicacionController con tiempo real', () {
     late PublicacionController control;
 

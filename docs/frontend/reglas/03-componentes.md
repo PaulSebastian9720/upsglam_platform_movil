@@ -23,6 +23,8 @@ Un elemento se convierte en componente cuando se usa en dos o más páginas. Si 
 | SelectorFiltro | Fila de ruedas, en editar | filtro elegido, filtro que se está aplicando, acción |
 | FilaNiveles | Fila de miniaturas de los niveles de un filtro, en editar (vive en la carpeta de la página) | niveles, nivel marcado, nivel que se aplica, acción |
 | EstadoVacio | Sin datos o error con reintento | mensaje, acción |
+| AvisoPublicacionesNuevas | Pastilla flotante de Inicio con las publicaciones nuevas de otras personas; vive en la carpeta de la página ([08](08-datos-y-cache.md#publicaciones-nuevas-en-inicio)) | cantidad, acción |
+| IndicadorRecarga | Círculo con arco giratorio que muestra Inicio mientras se desliza hacia abajo y se recarga; vive en la carpeta de la página | modo del control de recarga, distancia jalada |
 
 ## Botones
 - Alto 46, radio 10 y margen interno 16. Ocupan todo el ancho o la mitad, con separación de 12.
@@ -60,10 +62,16 @@ El nivel central de cada fila (Medio; Ambas en Sobel) coincide con el valor por 
 - Con tres niveles (Media y Sobel) las miniaturas miden 106 × 72 y ocupan la fila completa. Con cinco miden 100 × 68 y la fila se desliza en horizontal con ajuste a cada miniatura: se ven tres y asoma la cuarta.
 - Cada miniatura lleva una descripción para lectores de pantalla con el filtro y el nivel («Laplaciano, nivel Fuerte»).
 
+## AvisoPublicacionesNuevas
+Pastilla de 44 de alto y radio 22, sin icono, con el texto «1 publicación nueva» o «N publicaciones nuevas» y 20 de relleno a cada lado. Fondo y borde de 1 como los campos, texto en Figtree 600 de 15 y un anillo de 4 con el color del fondo de la pantalla. Se coloca centrada, a 128 de la parte inferior, de modo que quede sobre el menú. Se anuncia a los lectores de pantalla como un botón con la descripción «Ver N publicaciones nuevas». Los colores y las medidas salen del tema.
+
+## IndicadorRecarga
+Círculo de 44 con el color de los campos; dentro, un aro del color del borde y un arco amarillo de un cuarto de vuelta, con extremos redondos, de 26 de lado y 3 de grosor. Al jalar crece hasta su tamaño sin girar; al soltar gira una vuelta cada 0,9 s. Se anuncia como «Recargando Inicio». El gesto de deslizar hacia abajo para recargar es exclusivo de Inicio ([08](08-datos-y-cache.md#publicaciones-nuevas-en-inicio)).
+
 ## Estados
 - **Carga:** bloques grises con la forma final del contenido, para que nada cambie de posición. No se muestra una pantalla en blanco.
 - **Vacío y error:** `EstadoVacio`, con una acción.
-- **Recarga:** el contenido anterior se mantiene mientras llega el nuevo.
+- **Recarga:** el contenido anterior se mantiene mientras llega el nuevo. En Inicio, la recarga por deslizamiento muestra además `IndicadorRecarga`.
 
 ## Restricciones
 - No se copia un componente para cambiar un detalle; en su lugar se le agrega un parámetro.

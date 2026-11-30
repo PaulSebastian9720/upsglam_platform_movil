@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 
@@ -72,10 +74,13 @@ class ListaPaginada<T> extends StatefulWidget {
 /// Manda a una [ListaPaginada] volver a pedir su primera página. Mientras
 /// la lista no esté en pantalla, no hace nada.
 class ControlListaPaginada {
-  VoidCallback? _recargar;
+  Future<void> Function()? _recargar;
 
-  /// Descarta lo cargado y los cursores y pide la primera página otra vez.
-  void recargar() => _recargar?.call();
+  /// Descarta lo cargado y los cursores y pide la primera página otra vez. El
+  /// futuro termina cuando la primera página llega o falla; también si la
+  /// lista se cierra o se vuelve a recargar antes, y de inmediato si la lista
+  /// no está en pantalla.
+  Future<void> recargar() => _recargar?.call() ?? Future<void>.value();
 }
 
 class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
@@ -111,6 +116,7 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
   @override
   void dispose() {
     widget.control?._recargar = null;
+    _terminarRecarga();
     _control.dispose();
     super.dispose();
   }
@@ -118,12 +124,36 @@ class _ListaPaginadaState<T> extends State<ListaPaginada<T>> {
   /// Cambia con cada recarga, para ignorar una página que llega tarde.
   int _generacion = 0;
 
-  void _recargar() {
+  /// Espera de quien pidió la última recarga, hasta que llega su primera
+  /// página.
+  Completer<void>? _recargando;
+
+  Future<void> _recargar() {
+    _terminarRecarga(); // la recarga anterior ya no tiene nada que esperar
     _generacion++;
     _vistos.clear();
     _cursor = null;
     _hayMas = true;
+    final espera = _recargando = Completer<void>();
+    _control.addListener(_alCambiarLista);
     _control.refresh();
+    return espera.future;
+  }
+
+  /// La primera página de la recarga llegó o falló: el estado ya trae las
+  /// páginas o el error, y no está pidiendo otra.
+  void _alCambiarLista() {
+    final estado = _control.value;
+    if (!estado.isLoading && (estado.pages != null || estado.error != null)) {
+      _terminarRecarga();
+    }
+  }
+
+  void _terminarRecarga() {
+    _control.removeListener(_alCambiarLista);
+    final espera = _recargando;
+    _recargando = null;
+    if (espera != null && !espera.isCompleted) espera.complete();
   }
 
   /// La biblioteca no llama a esta función mientras haya otra página en

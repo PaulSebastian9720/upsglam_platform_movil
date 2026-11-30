@@ -463,6 +463,9 @@ class PublicacionesFalsas implements PublicacionesRepositorio {
   /// Si no es nulo, el me gusta espera a que se complete.
   Completer<void>? esperaMeGusta;
 
+  /// Si no es nulo, cada página de Inicio espera a que se complete.
+  Completer<void>? esperaInicio;
+
   final paginasInicio = <String?>[];
   final paginasUsuario = <String>[];
   final publicadas = <({String procesamientoId, String texto, bool privada})>[];
@@ -472,12 +475,20 @@ class PublicacionesFalsas implements PublicacionesRepositorio {
   final _cambios = _Aviso();
   final _contadores = StreamController<CambioPublicacion>.broadcast();
   final _reconectado = StreamController<void>.broadcast();
+  final _nuevas = StreamController<PublicacionNuevaRemota>.broadcast();
 
   @override
   Listenable get cambios => _cambios;
 
   @override
   Stream<CambioPublicacion> get contadores => _contadores.stream;
+
+  @override
+  Stream<PublicacionNuevaRemota> get nuevas => _nuevas.stream;
+
+  /// Simula una publicación nueva de [autorId] que llega en tiempo real.
+  void emitirNueva(String id, {String autorId = 'otro-id'}) =>
+      _nuevas.add(PublicacionNuevaRemota(id, autorId));
 
   @override
   Stream<void> get reconectado => _reconectado.stream;
@@ -514,6 +525,7 @@ class PublicacionesFalsas implements PublicacionesRepositorio {
   @override
   Future<Pagina<Publicacion>> inicio({String? cursor, int? limite}) async {
     paginasInicio.add(cursor);
+    await esperaInicio?.future;
     if (fallo != null) throw fallo!;
     return _pagina(
       [
