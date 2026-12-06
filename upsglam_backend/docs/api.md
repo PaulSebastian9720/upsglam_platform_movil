@@ -232,9 +232,9 @@ El catálogo completo es:
 | `media` | `nivel` | `opcion` | `bajo`, `medio`, `fuerte` | `medio` |
 | `nitidez` | `intensidad` | `numero` | 0 a 2 | 1 |
 | `laplaciano` | `intensidad` | `numero` | 3 a 10 | 6 |
-| `sobel` | `direccion` | `opcion` | `horizontal`, `vertical`, `ambas` | `ambas` |
 | `relieve` | `intensidad` | `numero` | 0 a 2 | 1 |
 | `ups` | — | — | — | — |
+| `cromatica` | `variante` | `opcion` | `horizontal`, `vertical`, `extremo` | `horizontal` |
 
 ## Procesamientos
 
@@ -403,8 +403,8 @@ Esquema `foto`:
   "procesamientos": [
     {
       "id": "9b1c6a0e-2d34-4c77-8f6e-5a1d0c3b7e92",
-      "filtro": "sobel",
-      "parametros": { "direccion": "ambas" },
+      "filtro": "cromatica",
+      "parametros": { "variante": "horizontal" },
       "estado": "lista",
       "resultadoUrl": "https://<proyecto>.supabase.co/storage/v1/object/sign/resultados/...?token=...",
       "resultadoClave": "resultados/3f0c.../9b1c....jpg",
@@ -435,7 +435,7 @@ Esquema `publicacion`:
   },
   "imagenUrl": "https://<proyecto>.supabase.co/storage/v1/object/sign/resultados/...?token=...",
   "imagenClave": "resultados/3f0c.../9b1c....jpg",
-  "filtro": "sobel",
+  "filtro": "cromatica",
   "texto": "Bordes del edificio",
   "meGusta": 3,
   "meGustaMio": true,
