@@ -63,14 +63,16 @@ upsglam:
       - filtro: laplaciano
         parametros:
           - { nombre: intensidad, tipo: numero, minimo: 3, maximo: 10, defecto: 6 }
-      - filtro: sobel
-        parametros:
-          - { nombre: direccion, tipo: opcion, valores: [horizontal, vertical, ambas], defecto: ambas }
       - filtro: relieve
         parametros:
           - { nombre: intensidad, tipo: numero, minimo: 0, maximo: 2, defecto: 1 }
       - filtro: ups
         parametros: []
+      # Sobel se retiró del servicio de GPU como filtro público (sigue en su código porque lo usa
+      # UPS); este catálogo deja de anunciarlo y una solicitud con filtro=sobel pasa a 422.
+      - filtro: cromatica
+        parametros:
+          - { nombre: variante, tipo: opcion, valores: [horizontal, vertical, extremo], defecto: horizontal }
 
   # Supabase Storage (docs/base_de_datos/supabase.md). La clave secreta se lee solo en integracion/.
   storage:

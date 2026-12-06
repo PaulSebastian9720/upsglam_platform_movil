@@ -307,15 +307,15 @@ class ProcesamientosSobreOriginalTest {
 	@Test
 	void unFiltroNuevoDescargaElOriginalSinSubirloYGuardaSoloElResultado() {
 		reserva(new ReservaOriginal.Nueva(CLAVE_ORIGINAL, CREADO));
-		gpuResponde("sobel", Map.of("direccion", "vertical"));
+		gpuResponde("cromatica", Map.of("variante", "vertical"));
 
-		StepVerifier.create(atender(null, sobre("sobel", "direccion", "vertical")))
+		StepVerifier.create(atender(null, sobre("cromatica", "variante", "vertical")))
 				.assertNext(r -> {
 					assertThat(r.reutilizado()).isFalse();
 					ProcesamientoRespuesta p = r.procesamiento();
 					assertThat(p.estado()).isEqualTo("lista");
-					assertThat(p.filtro()).isEqualTo("sobel");
-					assertThat(p.parametros()).containsEntry("direccion", "vertical");
+					assertThat(p.filtro()).isEqualTo("cromatica");
+					assertThat(p.parametros()).containsEntry("variante", "vertical");
 					assertThat(p.id()).isNotEqualTo(ORIGEN.toString());
 					assertThat(p.originalClave()).isEqualTo(CLAVE_ORIGINAL);
 					assertThat(p.resultadoClave()).isEqualTo("resultados/" + YO + "/" + p.id() + ".jpg");
@@ -328,7 +328,7 @@ class ProcesamientosSobreOriginalTest {
 		verify(storage, never()).subir(eq("originales"), anyString(), any(), any());
 		verify(storage).subir(eq("resultados"), anyString(), eq(MediaType.IMAGE_JPEG), eq(JPEG));
 		verify(storage).firmarUrl("originales", YO + "/" + ORIGEN + ".png");
-		verify(gpu).procesar(eq(PNG), eq(FormatoImagen.PNG), eq("sobel"), eq(Map.of("direccion", "vertical")));
+		verify(gpu).procesar(eq(PNG), eq(FormatoImagen.PNG), eq("cromatica"), eq(Map.of("variante", "vertical")));
 		verify(repositorio, never()).crear(any(), any(), anyString(), anyString(), anyString());
 	}
 

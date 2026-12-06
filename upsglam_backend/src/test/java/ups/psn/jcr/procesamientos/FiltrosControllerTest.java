@@ -40,11 +40,11 @@ class FiltrosControllerTest {
 			      { "nombre": "intensidad", "tipo": "numero", "minimo": 0, "maximo": 2, "defecto": 1 } ] },
 			  { "filtro": "laplaciano", "parametros": [
 			      { "nombre": "intensidad", "tipo": "numero", "minimo": 3, "maximo": 10, "defecto": 6 } ] },
-			  { "filtro": "sobel", "parametros": [
-			      { "nombre": "direccion", "tipo": "opcion", "valores": ["horizontal", "vertical", "ambas"], "defecto": "ambas" } ] },
 			  { "filtro": "relieve", "parametros": [
 			      { "nombre": "intensidad", "tipo": "numero", "minimo": 0, "maximo": 2, "defecto": 1 } ] },
-			  { "filtro": "ups", "parametros": [] }
+			  { "filtro": "ups", "parametros": [] },
+			  { "filtro": "cromatica", "parametros": [
+			      { "nombre": "variante", "tipo": "opcion", "valores": ["horizontal", "vertical", "extremo"], "defecto": "horizontal" } ] }
 			]
 			""";
 
@@ -80,7 +80,7 @@ class FiltrosControllerTest {
 				.jsonPath("$[0].parametros[0].minimo").doesNotExist()
 				.jsonPath("$[0].parametros[0].maximo").doesNotExist()
 				.jsonPath("$[1].parametros[0].valores").doesNotExist()
-				.jsonPath("$[5].parametros").isEmpty();
+				.jsonPath("$[4].parametros").isEmpty();
 	}
 
 	@Test

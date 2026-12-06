@@ -265,7 +265,7 @@ class ClienteGpuTest {
 				.contains("name=\"filtro\"")
 				.doesNotContain("name=\"nivel\"")
 				.doesNotContain("name=\"intensidad\"")
-				.doesNotContain("name=\"direccion\"");
+				.doesNotContain("name=\"variante\"");
 	}
 
 	// procesar: errores del servicio -----------------------------------------------------------

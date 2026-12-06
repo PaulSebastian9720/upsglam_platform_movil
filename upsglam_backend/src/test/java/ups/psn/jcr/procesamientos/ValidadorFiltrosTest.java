@@ -38,7 +38,7 @@ class ValidadorFiltrosTest {
 
 	@Test
 	void unFiltroSinParametrosOmitidosSeAceptaSinParametros() {
-		for (String filtro : new String[] { "media", "nitidez", "laplaciano", "sobel", "relieve", "ups" }) {
+		for (String filtro : new String[] { "media", "nitidez", "laplaciano", "relieve", "ups", "cromatica" }) {
 			SolicitudFiltro solicitud = validador.validar(filtro, Map.of());
 			assertThat(solicitud.filtro()).isEqualTo(filtro);
 			assertThat(solicitud.parametros()).isEmpty();
@@ -64,8 +64,8 @@ class ValidadorFiltrosTest {
 	// Opciones -------------------------------------------------------------------------------
 
 	@ParameterizedTest
-	@CsvSource({ "media, nivel, bajo", "media, nivel, medio", "media, nivel, fuerte", "sobel, direccion, horizontal",
-			"sobel, direccion, vertical", "sobel, direccion, ambas" })
+	@CsvSource({ "media, nivel, bajo", "media, nivel, medio", "media, nivel, fuerte",
+			"cromatica, variante, horizontal", "cromatica, variante, vertical", "cromatica, variante, extremo" })
 	void unaOpcionDelCatalogoSeAcepta(String filtro, String parametro, String valor) {
 		assertThat(validador.validar(filtro, partes(parametro, valor)).parametros()).containsExactly(Map.entry(parametro, valor));
 	}
@@ -77,8 +77,8 @@ class ValidadorFiltrosTest {
 	}
 
 	@Test
-	void laDireccionInexistenteSeRechazaConSuCampo() {
-		rechaza("sobel", partes("direccion", "diagonal"), "direccion");
+	void laVarianteInexistenteSeRechazaConSuCampo() {
+		rechaza("cromatica", partes("variante", "diagonal"), "variante");
 	}
 
 	// Números --------------------------------------------------------------------------------
@@ -111,20 +111,20 @@ class ValidadorFiltrosTest {
 
 	@Test
 	void ignoraLosParametrosQueElFiltroNoUsaAunqueSeanInvalidos() {
-		Map<String, String> todos = partes("nivel", "inexistente", "intensidad", "abc", "direccion", "diagonal");
+		Map<String, String> todos = partes("nivel", "inexistente", "intensidad", "abc", "variante", "diagonal");
 
 		assertThat(validador.validar("ups", todos).parametros()).isEmpty();
-		assertThat(validador.validar("media", partes("nivel", "bajo", "intensidad", "abc", "direccion", "diagonal"))
+		assertThat(validador.validar("media", partes("nivel", "bajo", "intensidad", "abc", "variante", "diagonal"))
 				.parametros()).containsExactly(Map.entry("nivel", "bajo"));
-		assertThat(validador.validar("sobel", partes("nivel", "x", "intensidad", "99", "direccion", "ambas"))
-				.parametros()).containsExactly(Map.entry("direccion", "ambas"));
-		assertThat(validador.validar("nitidez", partes("nivel", "x", "intensidad", "2", "direccion", "x"))
+		assertThat(validador.validar("cromatica", partes("nivel", "x", "intensidad", "99", "variante", "extremo"))
+				.parametros()).containsExactly(Map.entry("variante", "extremo"));
+		assertThat(validador.validar("nitidez", partes("nivel", "x", "intensidad", "2", "variante", "x"))
 				.parametros()).containsExactly(Map.entry("intensidad", "2"));
 	}
 
 	@Test
 	void unParametroUsadoPeroInvalidoSeRechazaAunqueLosOtrosEstenBien() {
-		rechaza("media", partes("nivel", "x", "intensidad", "1", "direccion", "ambas"), "nivel");
+		rechaza("media", partes("nivel", "x", "intensidad", "1", "variante", "extremo"), "nivel");
 	}
 
 	@Test
@@ -145,8 +145,8 @@ class ValidadorFiltrosTest {
 	@Test
 	void losParametrosAplicadosIncluyenElDefectoDeLosOmitidos() {
 		assertThat(validador.aplicados("media", Map.of())).containsExactly(Map.entry("nivel", "medio"));
-		assertThat(validador.aplicados("sobel", Map.of("direccion", "vertical")))
-				.containsExactly(Map.entry("direccion", "vertical"));
+		assertThat(validador.aplicados("cromatica", Map.of("variante", "vertical")))
+				.containsExactly(Map.entry("variante", "vertical"));
 		assertThat(validador.aplicados("ups", Map.of("nivel", "fuerte"))).isEmpty();
 	}
 

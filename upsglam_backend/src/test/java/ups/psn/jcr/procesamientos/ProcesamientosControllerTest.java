@@ -165,7 +165,7 @@ class ProcesamientosControllerTest {
 	void conOriginalDeSinImagenEntregaAlServicioElCampoYResponde201() {
 		when(servicio.atender(any(), any(), any(), anyLong())).thenReturn(Mono.just(nuevo()));
 
-		enviar(formulario(null, "filtro", "sobel", "originalDe", PROCESAMIENTO, "direccion", "vertical"))
+		enviar(formulario(null, "filtro", "cromatica", "originalDe", PROCESAMIENTO, "variante", "vertical"))
 				.expectStatus().isCreated()
 				.expectBody()
 				.jsonPath("$.id").isEqualTo(PROCESAMIENTO);
@@ -176,8 +176,8 @@ class ProcesamientosControllerTest {
 		verify(servicio).atender(eq(UUID.fromString(YO)), imagen.capture(), campos.capture(), anyLong());
 		org.assertj.core.api.Assertions.assertThat(imagen.getValue()).isNull();
 		org.assertj.core.api.Assertions.assertThat(campos.getValue())
-				.containsEntry("originalDe", PROCESAMIENTO).containsEntry("filtro", "sobel")
-				.containsEntry("direccion", "vertical");
+				.containsEntry("originalDe", PROCESAMIENTO).containsEntry("filtro", "cromatica")
+				.containsEntry("variante", "vertical");
 	}
 
 	@Test

@@ -243,11 +243,11 @@ de GPU. Cualquier usuario autenticado recibe el mismo catálogo; el resto de mé
       { "nombre": "intensidad", "tipo": "numero", "minimo": 0, "maximo": 2, "defecto": 1 } ] },
   { "filtro": "laplaciano", "parametros": [
       { "nombre": "intensidad", "tipo": "numero", "minimo": 3, "maximo": 10, "defecto": 6 } ] },
-  { "filtro": "sobel", "parametros": [
-      { "nombre": "direccion", "tipo": "opcion", "valores": ["horizontal", "vertical", "ambas"], "defecto": "ambas" } ] },
   { "filtro": "relieve", "parametros": [
       { "nombre": "intensidad", "tipo": "numero", "minimo": 0, "maximo": 2, "defecto": 1 } ] },
-  { "filtro": "ups", "parametros": [] }
+  { "filtro": "ups", "parametros": [] },
+  { "filtro": "cromatica", "parametros": [
+      { "nombre": "variante", "tipo": "opcion", "valores": ["horizontal", "vertical", "extremo"], "defecto": "horizontal" } ] }
 ]
 ```
 
@@ -270,8 +270,8 @@ Petición `multipart/form-data`:
 |---|---|---|
 | `imagen` | Una de las dos | JPG, PNG o WEBP, hasta 25 MB |
 | `originalDe` | Una de las dos | Identificador de un procesamiento propio en `lista`, cuyo original se reutiliza (sección 6.2.1) |
-| `filtro` | Sí | `media`, `nitidez`, `laplaciano`, `sobel`, `relieve`, `ups` |
-| `nivel`, `intensidad`, `direccion` | No | Según el filtro (sección 6.1) |
+| `filtro` | Sí | `media`, `nitidez`, `laplaciano`, `relieve`, `ups`, `cromatica` |
+| `nivel`, `intensidad`, `variante` | No | Según el filtro (sección 6.1) |
 
 Cada solicitud lleva `imagen` u `originalDe`, nunca las dos. Una foto nueva se envía con
 `imagen`; para aplicar otro filtro a una foto que ya se subió, se envía `originalDe` y no se

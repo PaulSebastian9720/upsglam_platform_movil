@@ -25,7 +25,7 @@ class CatalogoFiltrosTest {
 	void elCatalogoRealTieneLosSeisFiltrosEnOrden() {
 		assertThat(CatalogoDePrueba.catalogo().listar())
 				.extracting(f -> f.filtro())
-				.containsExactly("media", "nitidez", "laplaciano", "sobel", "relieve", "ups");
+				.containsExactly("media", "nitidez", "laplaciano", "relieve", "ups", "cromatica");
 	}
 
 	@Test
@@ -58,8 +58,8 @@ class CatalogoFiltrosTest {
 	void buscarDistingueMayusculasYDevuelveVacioSiNoExiste() {
 		CatalogoFiltros catalogo = CatalogoDePrueba.catalogo();
 
-		assertThat(catalogo.buscar("sobel")).isPresent();
-		assertThat(catalogo.buscar("Sobel")).isEmpty();
+		assertThat(catalogo.buscar("cromatica")).isPresent();
+		assertThat(catalogo.buscar("Cromatica")).isEmpty();
 		assertThat(catalogo.buscar("desenfoque")).isEmpty();
 		assertThat(catalogo.buscar(null)).isEmpty();
 	}
