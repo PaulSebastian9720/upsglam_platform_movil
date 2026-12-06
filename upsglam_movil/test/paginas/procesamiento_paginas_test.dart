@@ -346,7 +346,7 @@ void main() {
           ('Laplaciano', ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo']),
           ('Relieve', ['Mínimo', 'Bajo', 'Medio', 'Fuerte', 'Máximo']),
           ('Media', ['Bajo', 'Medio', 'Fuerte']),
-          ('Sobel', ['Horizontal', 'Vertical', 'Ambas']),
+          ('Cromática', ['Vertical', 'Horizontal', 'Extremo']),
         ]) {
           await tocar(tester, filtro);
           await tester.pumpAndSettle();
@@ -470,7 +470,7 @@ void main() {
         expect(opacidad(tester, 'Bajo'), 1);
         expect(opacidad(tester, 'Fuerte'), AppMedida.opacidadBloqueada);
         for (final filtro in Filtro.values.where(
-          (f) => f != Filtro.laplaciano,
+          (f) => f != Filtro.laplaciano && f.seleccionable,
         )) {
           expect(rueda(tester, filtro).bloqueada, isTrue, reason: filtro.name);
         }
@@ -506,7 +506,7 @@ void main() {
         await tester.pumpAndSettle();
         await tocar(tester, 'Fuerte');
         await tester.pumpAndSettle();
-        await tocar(tester, 'Sobel');
+        await tocar(tester, 'Cromática');
         await tester.pumpAndSettle();
         await tocar(tester, 'Horizontal');
         await tester.pumpAndSettle();
@@ -776,7 +776,7 @@ void main() {
         // Tres filtros de la misma foto y otra foto con uno solo.
         procesamientoLista('a', originalClave: 'o/1', filtro: Filtro.ups),
         procesamientoLista('b', originalClave: 'o/1', filtro: Filtro.media),
-        procesamientoFallo('c', originalClave: 'o/1', filtro: Filtro.sobel),
+        procesamientoFallo('c', originalClave: 'o/1', filtro: Filtro.cromatica),
         procesamientoLista('d', originalClave: 'o/2'),
       ]);
       await abrirHistorial(tester);
@@ -786,7 +786,7 @@ void main() {
       // Sin estado ni nombre del filtro en la lista.
       expect(find.text('Lista'), findsNothing);
       expect(find.text('Falló'), findsNothing);
-      expect(find.text('Sobel'), findsNothing);
+      expect(find.text('Cromática'), findsNothing);
     });
 
     testWidgets('los resultados se apilan en línea recta hasta cuatro', (
@@ -841,7 +841,7 @@ void main() {
       procesamientos.historialLista.add(procesamientoLista('a'));
       await abrirHistorial(tester);
       expect(find.text('1 filtro'), findsOneWidget);
-      await procesamientos.aplicar(originalDe: 'a', filtro: Filtro.sobel);
+      await procesamientos.aplicar(originalDe: 'a', filtro: Filtro.cromatica);
       await tester.pumpAndSettle();
       expect(procesamientos.paginas, [null, null]);
       expect(find.text('2 filtros'), findsOneWidget);

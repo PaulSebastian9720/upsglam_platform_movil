@@ -36,9 +36,13 @@ void main() {
       'nivel',
       {'Bajo': 'bajo', 'Medio': 'medio', 'Fuerte': 'fuerte'},
     ),
-    Filtro.sobel: (
-      'direccion',
-      {'Horizontal': 'horizontal', 'Vertical': 'vertical', 'Ambas': 'ambas'},
+    Filtro.cromatica: (
+      'variante',
+      {
+        'Vertical': 'vertical',
+        'Horizontal': 'horizontal',
+        'Extremo': 'extremo',
+      },
     ),
   };
 
@@ -64,6 +68,32 @@ void main() {
       }
     });
 
+    test(
+      'Sobel está retirado pero se sigue reconociendo (fotos y publicaciones de antes)',
+      () {
+        expect(Filtro.sobel.seleccionable, isFalse);
+        expect(Filtro.desdeCodigo('sobel'), Filtro.sobel);
+        expect(Filtro.sobel.parametro, 'direccion');
+        expect(
+          Filtro.sobel.niveles.map((n) => n.nombre),
+          ['Horizontal', 'Vertical', 'Ambas'],
+        );
+        expect(
+          NivelFiltro.deParametros(Filtro.sobel, {
+            'direccion': 'vertical',
+          })?.nombre,
+          'Vertical',
+        );
+      },
+    );
+
+    test('solo los filtros retirados quedan fuera de la rueda de Editar', () {
+      expect(
+        Filtro.values.where((f) => !f.seleccionable).toList(),
+        [Filtro.sobel],
+      );
+    });
+
     test('los valores de intensidad están dentro del rango del servidor', () {
       for (final filtro in [Filtro.nitidez, Filtro.relieve]) {
         for (final n in filtro.niveles) {
@@ -80,7 +110,7 @@ void main() {
       expect(Filtro.relieve.niveles[2].valor, '1');
       expect(Filtro.laplaciano.niveles[2].valor, '6');
       expect(Filtro.media.niveles[1].valor, 'medio');
-      expect(Filtro.sobel.niveles[2].valor, 'ambas');
+      expect(Filtro.cromatica.niveles[1].valor, 'horizontal');
     });
   });
 
@@ -118,8 +148,8 @@ void main() {
           'assets/imagenes/niveles/laplaciano_maximo.webp',
         ]);
         expect(
-          Filtro.sobel.niveles.map((n) => n.muestra).last,
-          'assets/imagenes/niveles/sobel_ambas.webp',
+          Filtro.cromatica.niveles.map((n) => n.muestra).last,
+          'assets/imagenes/niveles/cromatica_extremo.webp',
         );
       },
     );
@@ -157,8 +187,8 @@ void main() {
         'Fuerte',
       );
       expect(
-        NivelFiltro.deParametros(Filtro.sobel, {
-          'direccion': 'vertical',
+        NivelFiltro.deParametros(Filtro.cromatica, {
+          'variante': 'vertical',
         })?.nombre,
         'Vertical',
       );

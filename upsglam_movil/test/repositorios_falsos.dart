@@ -193,7 +193,7 @@ final nivelMedia = Filtro.media.niveles[1];
 final nivelNitidez = Filtro.nitidez.niveles[2];
 final nivelLaplaciano = Filtro.laplaciano.niveles[2];
 final nivelRelieve = Filtro.relieve.niveles[2];
-final nivelSobel = Filtro.sobel.niveles[2];
+final nivelCromatica = Filtro.cromatica.niveles[1];
 
 /// Un procesamiento que el servidor no pudo terminar.
 Procesamiento procesamientoFallo(

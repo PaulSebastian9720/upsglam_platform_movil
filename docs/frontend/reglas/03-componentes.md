@@ -45,10 +45,12 @@ La persona elige la variante de un filtro por una palabra; el valor numérico o 
 | Relieve | `intensidad` (de 0 a 2) | Mínimo `0.25` · Bajo `0.5` · Medio `1` · Fuerte `1.5` · Máximo `2` |
 | Laplaciano | `intensidad` (de 3 a 10) | Mínimo `3` · Bajo `4` · Medio `6` · Fuerte `8` · Máximo `10` |
 | Media | `nivel` | Bajo `bajo` (3×3) · Medio `medio` (9×9) · Fuerte `fuerte` (21×21) |
-| Sobel | `direccion` | Horizontal `horizontal` · Vertical `vertical` · Ambas `ambas` |
+| Cromática | `variante` | Vertical `vertical` · Horizontal `horizontal` · Extremo `extremo` |
 | UPS | — | Sin niveles |
 
-El nivel central de cada fila (Medio; Ambas en Sobel) coincide con el valor por defecto del servidor.
+El nivel central de cada fila (Medio; Horizontal en Cromática) coincide con el valor por defecto del servidor.
+
+**Sobel, retirado.** Ya no es un filtro del servidor (lo reemplazó Cromática) y no aparece en la rueda de Editar (`Filtro.sobel.seleccionable` es falso), pero el modelo lo sigue reconociendo con su nombre, sus niveles (`direccion`: Horizontal, Vertical, Ambas) y su miniatura, para que una foto o una publicación de antes de que se retirara se siga mostrando bien.
 
 **Comportamiento en Editar.**
 - Tocar la rueda de un filtro con niveles abre su fila de miniaturas de ejemplo. Ningún nivel viene marcado, la foto no cambia y no se llama al servidor.
@@ -59,7 +61,7 @@ El nivel central de cada fila (Medio; Ambas en Sobel) coincide con el valor por 
 
 **Fila de miniaturas (`FilaNiveles`).**
 - Las miniaturas son fotos de ejemplo fijas, no se generan por cada foto, y tienen las esquinas rectas. Debajo de cada una va el nombre del nivel; la marcada lleva borde amarillo de 3 y su nombre en amarillo.
-- Con tres niveles (Media y Sobel) las miniaturas miden 106 × 72 y ocupan la fila completa. Con cinco miden 100 × 68 y la fila se desliza en horizontal con ajuste a cada miniatura: se ven tres y asoma la cuarta.
+- Con tres niveles (Media y Cromática) las miniaturas miden 106 × 72 y ocupan la fila completa. Con cinco miden 100 × 68 y la fila se desliza en horizontal con ajuste a cada miniatura: se ven tres y asoma la cuarta.
 - Cada miniatura lleva una descripción para lectores de pantalla con el filtro y el nivel («Laplaciano, nivel Fuerte»).
 
 ## AvisoPublicacionesNuevas

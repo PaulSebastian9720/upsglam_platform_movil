@@ -52,6 +52,24 @@ class NivelFiltro {
       const NivelFiltro._(Filtro.media, 'medio', 'Medio', 'medio'),
       const NivelFiltro._(Filtro.media, 'fuerte', 'Fuerte', 'fuerte'),
     ],
+    Filtro.cromatica: [
+      const NivelFiltro._(
+        Filtro.cromatica,
+        'vertical',
+        'Vertical',
+        'vertical',
+      ),
+      const NivelFiltro._(
+        Filtro.cromatica,
+        'horizontal',
+        'Horizontal',
+        'horizontal',
+      ),
+      const NivelFiltro._(Filtro.cromatica, 'extremo', 'Extremo', 'extremo'),
+    ],
+    // Retirado (docs/backend/servicio-gpu/filtros.md §1): se mantiene solo
+    // para mostrar correctamente la variante de una foto o publicación de
+    // antes de que se retirara; no aparece en la rueda de Editar.
     Filtro.sobel: [
       const NivelFiltro._(
         Filtro.sobel,
@@ -73,6 +91,7 @@ class NivelFiltro {
   static String? parametroDe(Filtro filtro) => switch (filtro) {
     Filtro.nitidez || Filtro.relieve || Filtro.laplaciano => 'intensidad',
     Filtro.media => 'nivel',
+    Filtro.cromatica => 'variante',
     Filtro.sobel => 'direccion',
     _ => null,
   };

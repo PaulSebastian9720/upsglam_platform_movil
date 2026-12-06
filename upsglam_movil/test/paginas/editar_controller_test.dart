@@ -77,7 +77,7 @@ void main() {
       procesamientos.espera = Completer<void>();
       final primero = editar.elegirFiltro(Filtro.ups);
       expect(
-        await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel),
+        await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica),
         isNull,
       );
       procesamientos.espera!.complete();
@@ -156,18 +156,18 @@ void main() {
       expect(editar.foto.procesamientoId, 'n1');
       // Un filtro nuevo, tras volver de Original, parte del primero.
       await editar.elegirFiltro(Filtro.original);
-      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica);
       expect(procesamientos.peticiones.last, (
         ruta: null,
         originalDe: 'n1',
-        filtro: Filtro.sobel,
+        filtro: Filtro.cromatica,
       ));
     });
 
     test('desde el segundo filtro siempre envía el mismo origen', () async {
       await editar.elegirFiltro(Filtro.media, nivel: nivelMedia);
       await editar.elegirFiltro(Filtro.ups);
-      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica);
       expect(procesamientos.peticiones.map((p) => p.originalDe), [
         null,
         'n1',
@@ -190,13 +190,13 @@ void main() {
       expect(editar.guardados, 0);
       expect(await editar.elegirFiltro(Filtro.ups), ResultadoFiltro.aplicado);
       expect(
-        await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel),
+        await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica),
         ResultadoFiltro.aplicado,
       );
       expect(procesamientos.peticiones, [
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.media),
         (ruta: 'foto.webp', originalDe: null, filtro: Filtro.ups),
-        (ruta: null, originalDe: 'n1', filtro: Filtro.sobel),
+        (ruta: null, originalDe: 'n1', filtro: Filtro.cromatica),
       ]);
     });
 
@@ -373,7 +373,7 @@ void main() {
         ),
         isNull,
       );
-      expect(await editar.elegirFiltro(Filtro.sobel), isNull);
+      expect(await editar.elegirFiltro(Filtro.cromatica), isNull);
       expect(await editar.elegirFiltro(Filtro.ups), isNull);
       expect(editar.abierto, Filtro.laplaciano);
       procesamientos.espera!.complete();
@@ -408,7 +408,7 @@ void main() {
         'pasar por Original', () async {
       final fuerte = nivel(Filtro.relieve, 'Fuerte');
       await editar.elegirFiltro(Filtro.relieve, nivel: fuerte);
-      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica);
       await editar.elegirFiltro(Filtro.original);
       await editar.elegirFiltro(Filtro.relieve);
       await editar.elegirFiltro(Filtro.relieve, nivel: fuerte);
@@ -567,7 +567,7 @@ void main() {
     test('conserva el filtro anterior ya aplicado', () async {
       await editar.elegirFiltro(Filtro.ups);
       procesamientos.fallo = const FalloApi(estado: 429);
-      await editar.elegirFiltro(Filtro.sobel, nivel: nivelSobel);
+      await editar.elegirFiltro(Filtro.cromatica, nivel: nivelCromatica);
       expect(editar.foto.filtro, Filtro.ups);
       expect(editar.foto.procesamientoId, 'n1');
       expect(editar.marcado, isNull);

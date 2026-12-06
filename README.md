@@ -36,7 +36,7 @@ servicio dedicado.
   usuario, descripción y avatar.
 - **Tomar una foto o elegirla de la galería**, con la cámara del teléfono y la
   optimización previa de la imagen.
-- **Aplicar filtros en la GPU**: media, nitidez, Laplaciano, Sobel, relieve y UPS. Cada
+- **Aplicar filtros en la GPU**: media, nitidez, Laplaciano, Cromática, relieve y UPS. Cada
   filtro ofrece varios niveles, que se eligen con una miniatura de ejemplo, y los
   resultados ya calculados se reutilizan sin volver a pedirlos.
 - **Publicar** el resultado con una descripción, o guardarlo en la galería del teléfono.

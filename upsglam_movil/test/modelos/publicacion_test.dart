@@ -11,7 +11,7 @@ Map<String, Object?> _publicacion() => {
   'autor': {'id': 'u1', 'usuario': 'ana_p', 'avatarUrl': 'http://s/a.webp'},
   'imagenUrl': 'http://s/r/p1.jpg?firma=1',
   'imagenClave': 'resultados/u1/p1.jpg',
-  'filtro': 'sobel',
+  'filtro': 'cromatica',
   'texto': 'hola',
   'meGusta': 3,
   'meGustaMio': true,
@@ -29,7 +29,7 @@ void main() {
       expect(p.autor.avatar, 'http://s/a.webp');
       expect(p.imagen, 'http://s/r/p1.jpg?firma=1');
       expect(p.imagenClave, 'resultados/u1/p1.jpg');
-      expect(p.filtro, Filtro.sobel);
+      expect(p.filtro, Filtro.cromatica);
       expect(p.texto, 'hola');
       expect(p.meGusta, 3);
       expect(p.meGustaMio, isTrue);
@@ -77,6 +77,14 @@ void main() {
       });
     }
 
+    test(
+      'una publicación de antes con filtro sobel (retirado) se lee igual',
+      () {
+        final json = _publicacion()..['filtro'] = 'sobel';
+        expect(Publicacion.deJson(json).filtro, Filtro.sobel);
+      },
+    );
+
     test('algo que no es un objeto es un error de formato', () {
       expect(() => Publicacion.deJson([]), throwsFormatException);
     });
@@ -85,7 +93,7 @@ void main() {
       final p = Publicacion.deJson(_publicacion()).copyWith(meGusta: 9);
       expect(p.meGusta, 9);
       expect(p.imagenClave, 'resultados/u1/p1.jpg');
-      expect(p.filtro, Filtro.sobel);
+      expect(p.filtro, Filtro.cromatica);
     });
   });
 

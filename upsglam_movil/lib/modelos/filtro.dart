@@ -4,13 +4,22 @@ enum Filtro {
   nitidez('Nitidez', 'nitidez'),
   media('Media', 'media'),
   laplaciano('Laplaciano', 'laplaciano'),
-  sobel('Sobel', 'sobel'),
-  relieve('Relieve', 'relieve');
+  cromatica('Cromática', 'cromatica'),
+  relieve('Relieve', 'relieve'),
 
-  const Filtro(this.nombre, this._muestra);
+  /// Retirado del servidor (docs/backend/servicio-gpu/filtros.md §1): ya no se
+  /// ofrece en Editar, pero sigue aquí para mostrar correctamente las fotos y
+  /// publicaciones de antes de que se retirara.
+  sobel('Sobel', 'sobel', seleccionable: false);
+
+  const Filtro(this.nombre, this._muestra, {this.seleccionable = true});
 
   final String nombre;
   final String _muestra;
+
+  /// Falso en un filtro retirado: no aparece en la rueda de Editar, pero se
+  /// sigue reconociendo al leer una foto o una publicación ya existente.
+  final bool seleccionable;
 
   String get muestra => 'assets/imagenes/filtros/$_muestra.webp';
 

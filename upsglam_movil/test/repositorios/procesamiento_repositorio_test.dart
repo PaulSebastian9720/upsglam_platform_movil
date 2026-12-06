@@ -117,7 +117,7 @@ void main() {
       expect(cuerpo, contains('\r\n\r\nmedia\r\n'));
       expect(cuerpo, isNot(contains('name="nivel"')));
       expect(cuerpo, isNot(contains('name="intensidad"')));
-      expect(cuerpo, isNot(contains('name="direccion"')));
+      expect(cuerpo, isNot(contains('name="variante"')));
     });
 
     test('Original no es un filtro del servidor y no se envía', () async {
@@ -133,11 +133,11 @@ void main() {
       responder = (_) => ++llamadas == 1
           ? _resp(401, {'codigo': 'no_autenticado'})
           : _resp(201, _json('p-1'));
-      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.sobel);
+      await repositorio.aplicar(ruta: foto.path, filtro: Filtro.cromatica);
       expect(pedidas, hasLength(2));
       expect(pedidas.last.headers['Authorization'], 'Bearer token-2');
       expect(pedidas.last.body, contains('contenido'));
-      expect(pedidas.last.body, contains('\r\n\r\nsobel\r\n'));
+      expect(pedidas.last.body, contains('\r\n\r\ncromatica\r\n'));
     });
 
     test(
@@ -277,11 +277,11 @@ void main() {
       responder = (_) => ++llamadas == 1
           ? _resp(401, {'codigo': 'no_autenticado'})
           : _resp(201, _json('p-2'));
-      await repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.sobel);
+      await repositorio.aplicar(originalDe: 'p-1', filtro: Filtro.cromatica);
       expect(pedidas, hasLength(2));
       expect(pedidas.last.headers['Authorization'], 'Bearer token-2');
       expect(pedidas.last.body, contains('\r\n\r\np-1\r\n'));
-      expect(pedidas.last.body, contains('\r\n\r\nsobel\r\n'));
+      expect(pedidas.last.body, contains('\r\n\r\ncromatica\r\n'));
     });
 
     test('avisa a quien escucha, también cuando falla', () async {
@@ -522,7 +522,7 @@ void main() {
       (Filtro.relieve, 'intensidad'),
       (Filtro.laplaciano, 'intensidad'),
       (Filtro.media, 'nivel'),
-      (Filtro.sobel, 'direccion'),
+      (Filtro.cromatica, 'variante'),
     ]) {
       test(
         'cada nivel de ${filtro.nombre} envía su valor en $parametro',
@@ -539,7 +539,7 @@ void main() {
             expect(parte(cuerpo, 'filtro'), filtro.name);
             expect(parte(cuerpo, parametro), nivel.valor, reason: nivel.nombre);
             // Solo viaja el parámetro de ese filtro.
-            for (final otro in ['nivel', 'intensidad', 'direccion']) {
+            for (final otro in ['nivel', 'intensidad', 'variante']) {
               if (otro != parametro) {
                 expect(cuerpo, isNot(contains('name="$otro"')));
               }
@@ -597,7 +597,7 @@ void main() {
         expect(
           () => repositorio.aplicar(
             ruta: foto.path,
-            filtro: Filtro.sobel,
+            filtro: Filtro.cromatica,
             nivel: Filtro.laplaciano.niveles[0],
           ),
           throwsArgumentError,

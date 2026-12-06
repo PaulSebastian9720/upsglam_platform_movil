@@ -136,7 +136,7 @@ void main() {
       expect(lista, hasLength(1));
       final falla = await vistas(
         tester,
-        procesamientoFallo('f', filtro: Filtro.sobel),
+        procesamientoFallo('f', filtro: Filtro.cromatica),
         const Size(360, 432),
       );
       expect(falla, hasLength(1));

@@ -48,7 +48,7 @@ nunca con el servicio de GPU ni con la base de datos.
 - **Sesión segura.** Supabase Auth crea y renueva el token, que se guarda cifrado en el
   teléfono. Solo un servicio lo lee y solo otro lo envía; ante un 401 se renueva una vez y,
   si no es posible, se cierra la sesión.
-- **Filtros en GPU con niveles.** Media, nitidez, Laplaciano, Sobel, relieve y UPS. La app
+- **Filtros en GPU con niveles.** Media, nitidez, Laplaciano, Cromática, relieve y UPS. La app
   nunca muestra términos técnicos al elegir: cada nivel es una palabra y una miniatura.
 - **Tiempo real.** Una conexión SSE con el backend actualiza me gusta y comentarios sin
   recargar, y se cierra sola al terminar la sesión.

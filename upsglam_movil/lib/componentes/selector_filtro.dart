@@ -27,7 +27,7 @@ class SelectorFiltro extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: AppEspacio.s),
     child: Row(
       children: [
-        for (final filtro in Filtro.values)
+        for (final filtro in Filtro.values.where((f) => f.seleccionable))
           RuedaFiltro(
             filtro: filtro,
             seleccionada: filtro == elegido,

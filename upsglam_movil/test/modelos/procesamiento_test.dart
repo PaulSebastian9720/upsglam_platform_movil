@@ -82,6 +82,19 @@ void main() {
       expect(p.parametros, isEmpty);
     });
 
+    test(
+      'un procesamiento de antes con filtro sobel (retirado) se lee igual',
+      () {
+        final p = Procesamiento.deJson({
+          ..._lista,
+          'filtro': 'sobel',
+          'parametros': {'direccion': 'ambas'},
+        });
+        expect(p.filtro, Filtro.sobel);
+        expect(p.parametros, {'direccion': 'ambas'});
+      },
+    );
+
     test('rechaza lo que no tiene la forma esperada', () {
       expect(() => Procesamiento.deJson('x'), throwsFormatException);
       expect(

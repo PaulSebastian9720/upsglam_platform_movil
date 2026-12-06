@@ -32,7 +32,7 @@ class ProcesamientoRepositorio {
   /// otro.
   ///
   /// [nivel] es la variante elegida del filtro; se envía su valor en el
-  /// parámetro del filtro (`intensidad`, `nivel` o `direccion`). Sin nivel no
+  /// parámetro del filtro (`intensidad`, `nivel` o `variante`). Sin nivel no
   /// se envía ningún parámetro y el servidor usa los valores por defecto; en
   /// ambos casos los valores aplicados vuelven en `parametros`. Si el servidor
   /// responde con error, el intento queda en el historial como fallido.
