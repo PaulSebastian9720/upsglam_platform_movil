@@ -27,15 +27,19 @@ Petición `multipart/form-data`:
 | Campo | Obligatorio | Valores |
 |---|---|---|
 | `imagen` | Sí | Archivo JPG, PNG o WEBP |
-| `filtro` | Sí | `media`, `nitidez`, `laplaciano`, `sobel`, `relieve`, `ups` |
+| `filtro` | Sí | `media`, `nitidez`, `laplaciano`, `relieve`, `ups`, `cromatica` |
 | `nivel` | No | Solo `media`: `bajo`, `medio`, `fuerte` |
 | `intensidad` | No | `nitidez` y `relieve`: 0 a 2; `laplaciano`: 3 a 10 |
-| `direccion` | No | Solo `sobel`: `horizontal`, `vertical`, `ambas` |
+| `variante` | No | Solo `cromatica`: `horizontal`, `vertical`, `extremo` |
 
 Los parámetros omitidos toman el valor por defecto de la
 [sección 1 de filtros.md](filtros.md#1-filtros). Los que el filtro no usa se ignoran (la
 documentación interactiva envía todos los campos); `parametros`, en la respuesta, indica los
 que se aplicaron.
+
+Sobel ya no es un filtro público: `filtro=sobel` responde 422 (`parametro_invalido`). Su
+kernel sigue en el servicio porque UPS lo usa internamente; ver la nota al inicio de
+[filtros.md](filtros.md#1-filtros).
 
 Respuesta 200:
 
@@ -73,9 +77,9 @@ Respuesta 200:
 
 ### 1.2 `GET /api/resultados/{id}`
 
-Devuelve la imagen en JPEG (calidad 92): en color para Media, Nitidez, Relieve y UPS, y en
-gris para Laplaciano y Sobel. El resultado se borra a los `TTL_MIN` minutos; después la ruta
-responde 404.
+Devuelve la imagen en JPEG (calidad 92): en color para Media, Nitidez, Relieve, UPS y
+Cromática, y en gris para Laplaciano. El resultado se borra a los `TTL_MIN` minutos; después
+la ruta responde 404.
 
 ### 1.3 Uso desde el backend Java
 

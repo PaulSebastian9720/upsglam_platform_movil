@@ -8,8 +8,9 @@ Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md).
 |---|---|---|---|
 | `convolucion_rgb` | 3 canales | 3 canales | Media, Nitidez, Relieve |
 | `convolucion_gris` | 1 canal | 1 canal | Gaussiano y Laplaciano |
-| `sobel` | 1 canal | 1 canal | Sobel y UPS |
+| `sobel` | 1 canal | 1 canal | UPS (ya no se ofrece como filtro propio) |
 | `colorear_ups` | gris y bordes | 3 canales | UPS |
+| `cromatica` | 3 canales | 3 canales | Aberración cromática |
 
 Se prefiere un kernel por tarea frente a un kernel genérico con ramas condicionales.
 
@@ -30,7 +31,8 @@ oscurece la orilla y produce un marco negro de 10 píxeles con la máscara de 21
 ## 4. Memoria
 
 - La máscara se guarda en memoria constante (hasta 21×21 coeficientes) y se copia antes de
-  cada lanzamiento.
+  cada lanzamiento. `sobel`, `colorear_ups` y `cromatica` no la usan: sus pocos coeficientes
+  van como argumentos del kernel (dirección, fuerza o variante), no como una máscara entera.
 - Cuando un filtro encadena varios kernels (gaussiano y Laplaciano, o Sobel y colores), los
   datos intermedios permanecen en la GPU.
 - Los búferes de salida se inicializan con NaN, de modo que un píxel no calculado se detecta

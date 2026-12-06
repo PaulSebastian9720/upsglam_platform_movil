@@ -114,6 +114,39 @@ __global__ void sobel(const float* entrada, float* salida, int ancho, int alto,
     salida[centro + col] = valor;
 }
 
+// Aberración cromática. Cada canal lee de un vecino desplazado en vez de promediarlo: es
+// una máscara de desplazamiento (un solo 1 descentrado, el resto 0), la misma idea que las
+// demás convoluciones pero sin sumar nada. Rojo y azul se leen en sentidos opuestos; verde
+// no se mueve, así que queda como referencia de dónde estaba cada color originalmente.
+// variante: 0 = horizontal ±6 px, 1 = vertical ±6 px, 2 = horizontal ±14 px (extremo).
+__global__ void cromatica(const float* entrada, float* salida, int ancho, int alto,
+                          int variante) {
+    const int col = blockIdx.x * blockDim.x + threadIdx.x;
+    const int fila = blockIdx.y * blockDim.y + threadIdx.y;
+    if (col >= ancho || fila >= alto) {
+        return;
+    }
+
+    int dx = 0, dy = 0;
+    if (variante == 0) {
+        dx = 6;
+    } else if (variante == 1) {
+        dy = 6;
+    } else {
+        dx = 14;
+    }
+
+    const int col_r = recortar(col + dx, ancho);
+    const int fila_r = recortar(fila + dy, alto);
+    const int col_b = recortar(col - dx, ancho);
+    const int fila_b = recortar(fila - dy, alto);
+
+    const int indice = (fila * ancho + col) * 3;
+    salida[indice] = entrada[(fila_r * ancho + col_r) * 3];
+    salida[indice + 1] = entrada[indice + 1];
+    salida[indice + 2] = entrada[(fila_b * ancho + col_b) * 3 + 2];
+}
+
 // Colores UPS. El gris elige el fondo dentro del degradado azul #013871 (oscuro) a
 // amarillo #FFC72C (claro). Encima se pintan los bordes de Sobel con el color contrario al
 // fondo, para que se vean en las dos zonas; fuerza escala cuánto se marcan.

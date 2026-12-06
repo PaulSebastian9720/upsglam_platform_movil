@@ -1,7 +1,11 @@
 """Los seis filtros: sus máscaras, sus parámetros y los pasos que encadena cada uno.
 
 Cada filtro recibe la foto en RGB de 8 bits (alto x ancho x 3) y devuelve 8 bits: RGB para
-Media, Nitidez, Relieve y UPS, gris (alto x ancho) para Laplaciano y Sobel.
+Media, Nitidez, Relieve, UPS y Cromática, gris (alto x ancho) para Laplaciano.
+
+Sobel se mantiene en el código (kernel, motor y función `sobel` más abajo) porque UPS lo
+usa internamente, pero no se ofrece como filtro propio: no está en PARAMETROS ni en
+FILTROS, así que ni /api/filtros lo anuncia ni /api/procesar lo acepta como `filtro`.
 """
 
 from dataclasses import dataclass
@@ -21,6 +25,7 @@ class Pasos:
         self.convolucion_gris = gpu.convolucion_gris
         self.sobel = gpu.sobel
         self.colorear_ups = gpu.colorear_ups
+        self.cromatica = gpu.cromatica
         self.valor_absoluto = imagen.valor_absoluto
         self.a_8bits = imagen.a_8bits
 
@@ -44,8 +49,8 @@ PARAMETROS = {
     "media": {"nivel": Opcion(("bajo", "medio", "fuerte"), "medio")},
     "nitidez": {"intensidad": Rango(0.0, 2.0, 1.0)},
     "laplaciano": {"intensidad": Rango(3.0, 10.0, 6.0)},
-    "sobel": {"direccion": Opcion(("horizontal", "vertical", "ambas"), "ambas")},
     "relieve": {"intensidad": Rango(0.0, 2.0, 1.0)},
+    "cromatica": {"variante": Opcion(("horizontal", "vertical", "extremo"), "horizontal")},
     "ups": {},
 }
 
@@ -108,6 +113,8 @@ def laplaciano(p, imagen, medidas, intensidad):
     return p.a_8bits(p.valor_absoluto(bordes))
 
 
+# Se mantiene para UPS, que la usa directamente; ya no se ofrece como filtro propio
+# (ver la nota al inicio del archivo).
 def sobel(p, imagen, medidas, direccion):
     return p.a_8bits(p.sobel(p.a_gris(imagen), direccion, medidas))
 
@@ -120,13 +127,19 @@ def ups(p, imagen, medidas):
     return p.a_8bits(p.colorear_ups(p.a_gris(imagen), FUERZA_BORDES_UPS, medidas))
 
 
+# No pasa por convolucion_rgb: cada canal necesita un desplazamiento distinto y esa
+# máscara es única para los tres. Por eso tiene su propio paso en GPU, igual que Sobel.
+def cromatica(p, imagen, medidas, variante):
+    return p.a_8bits(p.cromatica(imagen, variante, medidas))
+
+
 FILTROS = {
     "media": media,
     "nitidez": nitidez,
     "laplaciano": laplaciano,
-    "sobel": sobel,
     "relieve": relieve,
     "ups": ups,
+    "cromatica": cromatica,
 }
 
 

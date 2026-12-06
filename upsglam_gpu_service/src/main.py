@@ -131,13 +131,13 @@ async def procesar(
         None, description="Solo media. Por defecto medio. Los demás filtros lo ignoran"),
     intensidad: float | None = Form(
         None, description="Nitidez y relieve: 0 a 2 (1). Laplaciano: 3 a 10 (6)"),
-    direccion: Literal[filtros.PARAMETROS["sobel"]["direccion"].valores] | None = Form(
-        None, description="Solo sobel. Por defecto ambas"),
+    variante: Literal[filtros.PARAMETROS["cromatica"]["variante"].valores] | None = Form(
+        None, description="Solo cromatica. Por defecto horizontal"),
 ):
     datos = await imagen.read()
     procesado = await request.app.state.servicio.procesar(
         request.state.id, datos, filtro,
-        {"nivel": nivel, "intensidad": intensidad, "direccion": direccion})
+        {"nivel": nivel, "intensidad": intensidad, "variante": variante})
     return RespuestaFiltro.desde(procesado, f"/api/resultados/{procesado.id}")
 
 

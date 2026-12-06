@@ -71,6 +71,23 @@ def ref_sobel(gris, direccion):
             "ambas": np.sqrt(gx ** 2 + gy ** 2)}[direccion]
 
 
+# Misma idea que recortar() en el kernel: el vecino desplazado toma el valor del borde
+# cuando cae afuera de la imagen.
+def ref_cromatica(imagen, variante):
+    alto, ancho = imagen.shape[:2]
+    dx, dy = {"horizontal": (6, 0), "vertical": (0, 6), "extremo": (14, 0)}[variante]
+    filas_r = np.clip(np.arange(alto) + dy, 0, alto - 1)
+    columnas_r = np.clip(np.arange(ancho) + dx, 0, ancho - 1)
+    filas_b = np.clip(np.arange(alto) - dy, 0, alto - 1)
+    columnas_b = np.clip(np.arange(ancho) - dx, 0, ancho - 1)
+    imagen = imagen.astype(np.float64)
+    salida = np.empty_like(imagen)
+    salida[:, :, 0] = imagen[filas_r][:, columnas_r, 0]
+    salida[:, :, 1] = imagen[:, :, 1]
+    salida[:, :, 2] = imagen[filas_b][:, columnas_b, 2]
+    return salida
+
+
 def ref_ups(gris, fuerza):
     azul = np.array([1, 56, 113], dtype=np.float64)
     amarillo = np.array([255, 199, 44], dtype=np.float64)
@@ -93,8 +110,8 @@ def ref_filtro(nombre, imagen, parametros):
     elif nombre == "laplaciano":
         suave = ref_convolucion(gris, filtros.GAUSSIANO)
         valores = np.abs(ref_convolucion(suave, filtros.LAPLACIANO)) * parametros["intensidad"]
-    elif nombre == "sobel":
-        valores = ref_sobel(gris, parametros["direccion"])
+    elif nombre == "cromatica":
+        valores = ref_cromatica(imagen, parametros["variante"])
     else:
         valores = ref_ups(gris, filtros.FUERZA_BORDES_UPS)
     return np.clip(np.rint(valores), 0, 255).astype(np.uint8)
@@ -111,6 +128,8 @@ def conocidos(gpu):
                   gpu.convolucion_rgb(plana, [filtros.mascara_media(k)], Medidas()), plana, TOLERANCIA)
     comprobar("plana: relieve = 100",
               gpu.convolucion_rgb(plana, [filtros.RELIEVE], Medidas()), plana, TOLERANCIA)
+    comprobar("plana: cromática horizontal = 100",
+              gpu.cromatica(plana, "horizontal", Medidas()), plana, TOLERANCIA)
     comprobar("plana: Laplaciano = 0",
               gpu.convolucion_gris(gris_plana, [filtros.GAUSSIANO, filtros.LAPLACIANO], Medidas()),
               np.zeros((13, 20)), TOLERANCIA)
@@ -155,6 +174,9 @@ def pasos_contra_numpy(gpu, azar):
                       ref_sobel(gris, direccion), TOLERANCIA)
         comprobar(f"colorear_ups {tam}", gpu.colorear_ups(gris, 1.0, Medidas()),
                   ref_ups(gris, 1.0), TOLERANCIA)
+        for variante in ("horizontal", "vertical", "extremo"):
+            comprobar(f"cromatica {variante} {tam}", gpu.cromatica(color, variante, Medidas()),
+                      ref_cromatica(color, variante), TOLERANCIA)
 
 
 def filtros_completos(gpu, azar):
@@ -162,9 +184,9 @@ def filtros_completos(gpu, azar):
     casos = [("media", {"nivel": n}) for n in ("bajo", "medio", "fuerte")]
     casos += [("nitidez", {"intensidad": i}) for i in (0.0, 1.0, 2.0)]
     casos += [("laplaciano", {"intensidad": i}) for i in (3.0, 6.0, 10.0)]
-    casos += [("sobel", {"direccion": d}) for d in ("horizontal", "vertical", "ambas")]
     casos += [("relieve", {"intensidad": i}) for i in (0.0, 1.0, 2.0)]
     casos += [("ups", {})]
+    casos += [("cromatica", {"variante": v}) for v in ("horizontal", "vertical", "extremo")]
     imagen = azar.integers(0, 256, (37, 50, 3), dtype=np.uint8)
     for nombre, parametros in casos:
         medidas = Medidas()

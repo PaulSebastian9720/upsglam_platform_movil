@@ -70,7 +70,7 @@ def esperar_error(nombre, estado_esperado, codigo_esperado, datos, campos):
 def filtros_y_resultado():
     datos = foto(640, 480)
     casos = [("media", {"nivel": "fuerte"}), ("nitidez", {}), ("laplaciano", {"intensidad": 6}),
-             ("sobel", {"direccion": "vertical"}), ("relieve", {"intensidad": 1.5}), ("ups", {})]
+             ("relieve", {"intensidad": 1.5}), ("ups", {}), ("cromatica", {"variante": "extremo"})]
     for filtro, parametros in casos:
         estado, cabeceras, cuerpo = enviar(datos, {"filtro": filtro, **parametros})
         if estado != 200:
@@ -126,13 +126,15 @@ def errores():
     esperar_error("413 lado excedido", 413, "lado_excedido", foto(12001, 64, formato="PNG"),
                   {"filtro": "media"})
     esperar_error("422 filtro desconocido", 422, "parametro_invalido", jpg, {"filtro": "acuarela"})
+    esperar_error("422 sobel retirado (ya no es un filtro)", 422, "parametro_invalido", jpg,
+                  {"filtro": "sobel", "direccion": "vertical"})
     esperar_error("422 intensidad fuera de rango", 422, "parametro_invalido", jpg,
                   {"filtro": "nitidez", "intensidad": 9})
     esperar_error("422 intensidad no numérica", 422, "parametro_invalido", jpg,
                   {"filtro": "relieve", "intensidad": "mucha"})
     # Un parámetro que el filtro no usa se ignora, como hace /docs al enviar todos los campos.
     estado, _, cuerpo = enviar(jpg, {"filtro": "ups", "nivel": "bajo", "intensidad": 1,
-                                     "direccion": "ambas"})
+                                     "variante": "horizontal"})
     comprobar("parámetros que no aplican se ignoran",
               estado == 200 and json.loads(cuerpo)["parametros"] == {}, f"{estado}")
     estado, _, cuerpo = abrir(request.Request(f"{BASE}/api/resultados/{'0' * 32}"))

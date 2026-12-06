@@ -20,6 +20,7 @@ from modelos import Lanzamiento
 
 MAX_K = 21  # el mismo de gpu/kernels.py
 SOBEL = {"horizontal": 0, "vertical": 1, "ambas": 2}
+CROMATICA = {"horizontal": 0, "vertical": 1, "extremo": 2}
 
 
 # Prepara la GPU una sola vez: contexto y kernels compilados. El contexto queda activo en el
@@ -39,7 +40,8 @@ class MotorGpu:
                 compilar_ptx(self.dispositivo.compute_capability()))
             self.ms_compilacion = (time.perf_counter() - inicio) * 1000
             self.kernels = {nombre: modulo.get_function(nombre) for nombre in
-                            ("convolucion_rgb", "convolucion_gris", "sobel", "colorear_ups")}
+                            ("convolucion_rgb", "convolucion_gris", "sobel", "colorear_ups",
+                             "cromatica")}
             self.mascara, _ = modulo.get_global("mascara")
         except Exception:
             self.cerrar()
@@ -101,6 +103,17 @@ class MotorGpu:
             self._lanzar("colorear_ups", (entrada, bordes, salida), ancho, alto,
                          (np.float32(fuerza),), medidas)
             return self._bajar(salida, forma, medidas)
+
+    # Aberración cromática: desplaza rojo y azul en sentidos opuestos (el verde no se
+    # mueve). imagen: alto x ancho x 3.
+    def cromatica(self, imagen, variante, medidas):
+        alto, ancho = imagen.shape[:2]
+        with _Memoria() as memoria:
+            entrada = self._subir(imagen, memoria, medidas)
+            salida = memoria.reservar(imagen.shape)
+            self._lanzar("cromatica", (entrada, salida), ancho, alto,
+                         (np.int32(CROMATICA[variante]),), medidas)
+            return self._bajar(salida, imagen.shape, medidas)
 
     # ---- Apoyo ----
 

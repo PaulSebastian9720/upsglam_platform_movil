@@ -4,7 +4,7 @@ Servicio REST que aplica los filtros de imagen de UPSGlam en la GPU con PyCUDA. 
 una foto, el filtro y sus parámetros, y devuelve las métricas de ejecución junto con
 la imagen procesada. Lo consume el backend de UPSGlam.
 
-Filtros: media, nitidez, Laplaciano, Sobel, relieve y UPS.
+Filtros: media, nitidez, Laplaciano, relieve, UPS y aberración cromática.
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![CUDA](https://img.shields.io/badge/CUDA-12.9-76B900?logo=nvidia&logoColor=white)

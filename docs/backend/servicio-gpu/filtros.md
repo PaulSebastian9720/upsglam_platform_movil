@@ -4,17 +4,22 @@ Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md).
 
 ## 1. Filtros
 
-Todos los filtros reciben una imagen RGB de 8 bits. Media, Nitidez, Relieve y UPS devuelven
-una imagen en color; Laplaciano y Sobel la devuelven en escala de grises.
+Todos los filtros reciben una imagen RGB de 8 bits. Media, Nitidez, Relieve, UPS y
+Cromática devuelven una imagen en color; Laplaciano la devuelve en escala de grises.
+
+Sobel ya no se ofrece como filtro propio: queda retirado de `PARAMETROS` y de `FILTROS` en
+`filtros.py`, así que `/api/filtros` no lo anuncia y `/api/procesar` responde 422 si se
+pide. Su kernel, su función `sobel` y el método `MotorGpu.sobel` siguen en el código sin
+cambios porque UPS los usa internamente.
 
 | Filtro | Secuencia de pasos | Parámetro | Valores | Por defecto |
 |---|---|---|---|---|
 | Media | `convolucion_rgb` con máscara de promedio k×k | `nivel` | bajo (3), medio (9), fuerte (21) | medio |
 | Nitidez | `convolucion_rgb` con máscara de nitidez | `intensidad` | 0 a 2 | 1 |
 | Laplaciano | gris, `convolucion_gris` (gaussiano 5×5 y Laplaciano × intensidad), valor absoluto | `intensidad` | 3 a 10 | 6 |
-| Sobel | gris, `sobel` | `direccion` | horizontal, vertical, ambas | ambas |
 | Relieve | `convolucion_rgb` con máscara de relieve | `intensidad` | 0 a 2 | 1 |
 | UPS | gris, `sobel` y `colorear_ups` | — | — | — |
+| Cromática | `cromatica` | `variante` | horizontal, vertical, extremo | horizontal |
 
 Todos los filtros terminan con la conversión a 8 bits.
 
@@ -28,12 +33,17 @@ Detalles de diseño:
   (coeficientes binomiales 1-4-6-4-1, normalizados entre 256). Sin este paso, el ruido del
   sensor y los artefactos de compresión JPEG aparecen como bordes. Sobel no lo requiere,
   porque su máscara ya incluye un suavizado 1-2-1.
-- **Sobel.** `horizontal` resalta los bordes horizontales (|gy|), `vertical` los verticales
-  (|gx|) y `ambas` calcula la magnitud √(gx² + gy²).
+- **Sobel (retirado como filtro propio).** `horizontal` resalta los bordes horizontales
+  (|gy|), `vertical` los verticales (|gx|) y `ambas` calcula la magnitud √(gx² + gy²). Sigue
+  en el código, sin un endpoint propio, porque UPS lo necesita.
 - **Relieve.** La máscara suma 1, de modo que las zonas uniformes conservan su color.
 - **UPS.** El nivel de gris determina el color de fondo dentro de un degradado del azul
   #013871 (zonas oscuras) al amarillo #FFC72C (zonas claras). Sobre ese fondo se trazan los
   bordes de Sobel con el color opuesto al del fondo, con una fuerza de 0,4.
+- **Cromática.** Desplaza el canal rojo y el azul en sentidos opuestos; el verde no se
+  mueve. No usa `convolucion_rgb` porque esa convolución aplica la misma máscara a los tres
+  canales, y aquí cada canal necesita una máscara distinta (ver el ejemplo en la
+  sección 1.3).
 
 ### 1.1 Dónde actúa cada parámetro
 
@@ -42,8 +52,8 @@ Detalles de diseño:
 | `nivel` (Media) | Antes de la convolución | CPU, `mascara_media` | Tamaño k de la máscara |
 | `intensidad` (Nitidez, Relieve) | Antes de la convolución | CPU, `mezclar` | Coeficientes de la máscara |
 | `intensidad` (Laplaciano) | Antes de la convolución | CPU, `laplaciano` | Multiplica los coeficientes de la máscara |
-| `direccion` (Sobel) | Durante el kernel | GPU, `sobel` | Qué gradiente escribe cada hilo |
 | Fuerza de bordes (UPS, fija en 0,4) | Durante el kernel | GPU, `colorear_ups` | Peso del color de borde |
+| `variante` (Cromática) | Durante el kernel | GPU, `cromatica` | Cuánto y en qué eje se desplazan rojo y azul |
 
 Construir o mezclar una máscara en CPU cuesta a lo sumo 441 operaciones, sin importar el
 tamaño de la imagen; la convolución, que recorre todos los píxeles, se ejecuta siempre en GPU.
@@ -130,3 +140,42 @@ La GPU obtiene 6·480 − 24·130 = −240 y la CPU solo calcula el valor absolu
 |c·L| = c·|L| para c > 0, el resultado es el mismo que multiplicar |−40| por 6 después de la
 convolución, pero el factor se aplica en la GPU. El mínimo del rango es 3 porque con valores
 menores los bordes salen casi negros.
+
+### 1.3 Cromática: máscara de desplazamiento
+
+Cromática no promedia ni resta vecinos: cada canal usa una máscara con un solo coeficiente
+en 1 y el resto en 0 (una máscara de desplazamiento, o delta desplazada), que simplemente
+copia el valor de un vecino descentrado. Con este vecindario de un solo canal:
+
+```
+10 20 30
+40 50 60
+70 80 90
+```
+
+la máscara "copiar el vecino de la derecha" da 50·0 + 60·1 + (el resto)·0 = **60**: el
+píxel central toma el valor que tenía su vecino, como si la imagen se hubiera corrido un
+paso hacia la izquierda.
+
+```
+máscara "copiar el vecino de la derecha" (desplazar 1 px)
+0 0 0
+0 0 1
+0 0 0
+```
+
+El filtro aplica una máscara así, con el 1 en una posición distinta, a cada canal:
+
+| `variante` | Rojo | Verde | Azul |
+|---|---|---|---|
+| horizontal | +6 px en X | sin desplazar (máscara identidad) | −6 px en X |
+| vertical | +6 px en Y | sin desplazar | −6 px en Y |
+| extremo | +14 px en X | sin desplazar | −14 px en X |
+
+Como el rojo se lee de un lado y el azul del otro, en los bordes de la imagen quedan franjas
+de color que no estaban en la foto original: el efecto de aberración cromática o "glitch".
+El verde queda fijo para servir de referencia de dónde estaba cada borde. Fuera de ese
+desplazamiento no hay multiplicaciones que acumular, así que no hace falta la memoria
+constante `mascara` de las demás convoluciones (sección 4 de
+[ejecucion.md](ejecucion.md#4-memoria)): el kernel `cromatica` recibe `variante` como un
+entero y decide el desplazamiento con un `if`, igual que `sobel` decide su dirección.
