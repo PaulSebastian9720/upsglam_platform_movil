@@ -227,6 +227,7 @@ Las migraciones se aplican en orden y una sola vez en un proyecto nuevo:
 2. `20261126120100_perfil_al_registrarse.sql`
 3. `20261126120200_politicas_rls.sql`
 4. `20261126120300_storage.sql`
+5. `20261206000000_filtro_cromatica.sql`
 
 **Con psql** (método empleado el 2026-11-27), desde `infra/supabase/` y con el `.env`
 completo. La ejecución es atómica: si una migración falla, no se aplica ninguna.
