@@ -14,12 +14,28 @@ import pycuda.autoinit  # noqa: F401  crea el contexto en la GPU 0
 import pycuda.driver as cuda
 
 
+_PATRONES_NVRTC = (
+    "nvidia/cuda_nvrtc/lib/libnvrtc.so*",  # Linux (Docker)
+    "nvidia/cuda_nvrtc/bin/nvrtc64_*.dll",  # Windows
+)
+
+
 def _nvrtc() -> ctypes.CDLL:
-    base = site.getsitepackages()[0]
-    ruta = glob.glob(os.path.join(base, "nvidia/cuda_nvrtc/lib/libnvrtc.so*"))
-    if not ruta:
-        raise RuntimeError("No se encontró libnvrtc: instala nvidia-cuda-nvrtc-cu12")
-    return ctypes.CDLL(sorted(ruta)[0])
+    for base in site.getsitepackages():
+        for patron in _PATRONES_NVRTC:
+            # nvrtc64_*.alt.dll es una build alterna; se descarta para no cargarla por error.
+            rutas = [r for r in glob.glob(os.path.join(base, patron)) if ".alt." not in r]
+            if rutas:
+                ruta = sorted(rutas)[0]
+                if hasattr(os, "add_dll_directory"):
+                    # En Windows, nvrtc64_*.dll carga nvrtc-builtins64_*.dll (su misma carpeta)
+                    # con LoadLibrary, que solo la busca si está en el PATH (add_dll_directory
+                    # no basta: sigue fallando con "failed to open nvrtc-builtins64_*.dll").
+                    carpeta = os.path.dirname(ruta)
+                    os.add_dll_directory(carpeta)
+                    os.environ["PATH"] = carpeta + os.pathsep + os.environ.get("PATH", "")
+                return ctypes.CDLL(ruta)
+    raise RuntimeError("No se encontró libnvrtc: instala nvidia-cuda-nvrtc-cu12")
 
 
 def compilar_ptx(fuente: str, nombre: str, arquitectura: str) -> bytes:

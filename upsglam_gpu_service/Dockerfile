@@ -12,9 +12,9 @@
 # Etapa 1: entorno virtual con las dependencias de pyproject.toml. PyCUDA se compila aquí
 # contra las cabeceras de CUDA ("devel") y de Python; nada de eso pasa a la imagen final.
 # MX230 (Pascal, 6.1), equipo de desarrollo: CUDA 13 ya no admite Pascal.
-FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS construccion
+# FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS construccion
 # RTX 5050 (Blackwell, 12.0), equipo de la demostración: base de la práctica 03.
-# FROM nvidia/cuda:12.9.1-devel-ubuntu22.04 AS construccion
+FROM nvidia/cuda:12.9.1-devel-ubuntu22.04 AS construccion
 ENV DEBIAN_FRONTEND=noninteractive
 # Ubuntu 24.04 trae Python 3.12; Ubuntu 22.04 trae 3.10 y se usa el PPA deadsnakes.
 RUN apt-get update && \
@@ -35,8 +35,8 @@ RUN python3.12 -m venv /opt/venv && \
     /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # Etapa 2: solo el intérprete 3.12 (sin -dev) y el entorno virtual.
-FROM nvidia/cuda:12.9.1-base-ubuntu24.04
-# FROM nvidia/cuda:12.9.1-base-ubuntu22.04
+# FROM nvidia/cuda:12.9.1-base-ubuntu24.04
+FROM nvidia/cuda:12.9.1-base-ubuntu22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && \
     if ! apt-cache show python3.12 > /dev/null 2>&1; then \

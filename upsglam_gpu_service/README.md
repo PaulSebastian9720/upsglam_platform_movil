@@ -57,8 +57,9 @@ docker build -t upsglam-gpu:0.1 .
 docker run --rm --gpus all -p 8000:8000 upsglam-gpu:0.1
 ```
 
-El `Dockerfile` tiene activa la imagen base de Ubuntu 24.04 y, comentada, la de
-Ubuntu 22.04. Para cambiar de base se intercambian las dos líneas `FROM`.
+El `Dockerfile` tiene activa la imagen base de Ubuntu 22.04 (RTX 5050, Blackwell) y,
+comentada, la de Ubuntu 24.04 (MX230, Pascal). Para cambiar de base se intercambian las
+dos líneas `FROM` de cada etapa.
 
 ## Pruebas
 

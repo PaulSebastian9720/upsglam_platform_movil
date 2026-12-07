@@ -159,7 +159,14 @@ flutter run \
   --dart-define=SUPABASE_PUBLISHABLE_KEY=<clave publicable>
 ```
 
-También puede usarse `--dart-define-from-file` con un archivo JSON que no se versione.
+También puede usarse `--dart-define-from-file` con un archivo que no se versione, en vez de
+repetir las tres variables en cada comando. La plantilla es `.env.example`: se copia a `.env`
+(ignorado por git) y se rellena con `API_URL` y los mismos `SUPABASE_URL` /
+`SUPABASE_PUBLISHABLE_KEY` públicos de `../infra/supabase/.env`.
+
+```bash
+flutter run --dart-define-from-file=.env
+```
 
 ## APK de publicación
 
