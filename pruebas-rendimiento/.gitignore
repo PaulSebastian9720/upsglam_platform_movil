@@ -8,3 +8,6 @@ resultados/**/*.log
 __pycache__/
 graficas/
 graficas.R
+
+# Entorno virtual de las pruebas (se crea con el README)
+.venv/
