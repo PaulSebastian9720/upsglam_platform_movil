@@ -149,7 +149,7 @@ fotos y la ficha usan la misma clave del original, así que no hacen falta tabla
 ## Tiempo real
 
 Los me gusta, los comentarios y las publicaciones públicas nuevas se difunden con Server-Sent Events
-en `GET /api/eventos` (detalle en [api.md](api.md)).
+en `GET /api/eventos` (detalle en [api-social.md](api-social.md)).
 
 - **Emisión.** Después de confirmar un cambio en la base, `SocialService` o `PublicacionesService`
   emiten un evento en un `Sinks.Many` de multidifusión (`eventos/EmisorEventosSse`). Si la emisión

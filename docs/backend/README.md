@@ -11,10 +11,10 @@ Su código está en [upsglam_backend/](../../upsglam_backend/).
 | Archivo | Contenido |
 |---|---|
 | [arquitectura.md](arquitectura.md) | Componentes, paquetes, capas, flujo de un procesamiento, concurrencia, tiempo real y contenedores |
-| [api.md](api.md) | Visión general de la API: rutas, formato de errores, paginación y eventos en tiempo real |
+| [api.md](api.md) | Visión general de la API: rutas, formato de errores y paginación |
 | [api-perfiles.md](api-perfiles.md) | Perfiles, avatar y disponibilidad de nombres de usuario |
 | [api-procesamientos.md](api-procesamientos.md) | Catálogo de filtros, procesamiento de fotos, historial y métricas |
-| [api-social.md](api-social.md) | Publicaciones, me gusta, comentarios y seguidores |
+| [api-social.md](api-social.md) | Me gusta, comentarios, seguidores y eventos en tiempo real |
 | [seguridad.md](seguridad.md) | Validación de los tokens de Supabase, rutas públicas, propiedad de los datos y manejo de secretos |
 | [configuracion.md](configuracion.md) | Variables de entorno, propiedades de `application.yaml`, imagen Docker, ejecución con Docker Compose o en local, y pruebas |
 | [desarrollo.md](desarrollo.md) | Compilar, ejecutar y probar; organización del código, convenciones y manejo de errores |
