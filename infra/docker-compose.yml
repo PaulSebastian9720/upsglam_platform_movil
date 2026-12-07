@@ -44,7 +44,7 @@ services:
       - ./supabase/.env
     environment:
       GPU_URL: http://gpu:8000
-      DB_POOL_MAX: ${DB_POOL_MAX:-5}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
     # Publicado en todas las interfaces para que el teléfono lo alcance por la red local.
     ports:
       - "8080:8080"
