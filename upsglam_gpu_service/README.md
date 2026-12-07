@@ -66,20 +66,20 @@ dos líneas `FROM` de cada etapa.
 Validación de los kernels y de los seis filtros contra una referencia en NumPy:
 
 ```bash
-.venv/bin/python pruebas/validacion.py
+.venv/bin/python -m pytest pruebas/validacion.py pruebas/test_ups_mezcla.py
 ```
 
 Prueba de la API completa (filtros, tipos de imagen y errores), con el servicio en
 ejecución:
 
 ```bash
-.venv/bin/python pruebas/prueba_api.py
+.venv/bin/python -m pytest pruebas/prueba_api.py
 ```
 
-Para probar otra dirección, como el contenedor en otro puerto, se pasa como argumento:
+Para probar otra dirección, como el contenedor en otro puerto, se pasa en la variable `URL_SERVICIO`:
 
 ```bash
-.venv/bin/python pruebas/prueba_api.py http://localhost:8001
+URL_SERVICIO=http://localhost:8001 .venv/bin/python -m pytest pruebas/prueba_api.py
 ```
 
 ## Documentación

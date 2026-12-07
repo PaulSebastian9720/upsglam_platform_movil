@@ -1,23 +1,25 @@
 """Prueba la API con el servicio corriendo (python src/main.py).
 
-    python pruebas/prueba_api.py [http://localhost:8000]
+    URL_SERVICIO=http://localhost:8000 .venv/bin/python -m pytest pruebas/prueba_api.py
 
 Recorre los seis filtros, varios tipos de imagen de entrada y cada error que el servicio
-puede producir sin cambiar su configuración. Termina con código 1 si alguna falla.
+puede producir sin cambiar su configuración. Si /api/salud no responde, las pruebas se
+marcan como omitidas. Cada prueba falla con AssertionError en la primera comprobación mala.
 """
 
 import io
 import json
+import os
 import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib import error, request
 
 import numpy as np
+import pytest
 from PIL import Image
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
-resultados = []
+BASE = os.environ.get("URL_SERVICIO", "http://localhost:8000")
 
 
 def enviar(datos, campos, nombre="foto.jpg"):
@@ -44,7 +46,7 @@ def abrir(peticion):
 
 
 def comprobar(nombre, condicion, detalle=""):
-    resultados.append((nombre, bool(condicion), detalle))
+    assert condicion, f"{nombre}: {detalle}"
 
 
 def foto(ancho=320, alto=240, modo="RGB", formato="JPEG", **opciones):
@@ -67,15 +69,35 @@ def esperar_error(nombre, estado_esperado, codigo_esperado, datos, campos):
               f"{estado} {contenido.get('error')}: {contenido.get('detalle')}")
 
 
-def filtros_y_resultado():
+def servicio_responde():
+    try:
+        request.urlopen(f"{BASE}/api/salud", timeout=3).close()
+        return True
+    except error.HTTPError:
+        return True
+    except OSError:
+        return False
+
+
+@pytest.fixture(scope="module", autouse=True)
+def servicio():
+    if not servicio_responde():
+        pytest.skip(f"El servicio no responde en {BASE}/api/salud. Arráncalo con "
+                    "src/main.py o con docker compose, o define URL_SERVICIO.")
+
+
+def test_salud():
+    estado, _, cuerpo = abrir(request.Request(f"{BASE}/api/salud"))
+    comprobar("salud", estado == 200 and json.loads(cuerpo)["gpu_disponible"], f"{estado}")
+
+
+def test_filtros_y_resultado():
     datos = foto(640, 480)
     casos = [("media", {"nivel": "fuerte"}), ("nitidez", {}), ("laplaciano", {"intensidad": 6}),
              ("relieve", {"intensidad": 1.5}), ("ups", {}), ("cromatica", {"variante": "extremo"})]
     for filtro, parametros in casos:
         estado, cabeceras, cuerpo = enviar(datos, {"filtro": filtro, **parametros})
-        if estado != 200:
-            comprobar(f"filtro {filtro}", False, f"{estado} {cuerpo[:200]}")
-            continue
+        comprobar(f"filtro {filtro}", estado == 200, f"{estado} {cuerpo[:200]}")
         r = json.loads(cuerpo)
         m = r["metricas"]
         comprobar(f"filtro {filtro}: métricas",
@@ -91,7 +113,7 @@ def filtros_y_resultado():
                   f"{salida.mode} {salida.size}")
 
 
-def tipos_de_entrada():
+def test_tipos_de_entrada():
     casos = {
         "PNG RGB": foto(formato="PNG"),
         "PNG 16 bits gris": foto(modo="I;16", formato="PNG"),
@@ -117,7 +139,7 @@ def tipos_de_entrada():
               f"{r.get('ancho')}x{r.get('alto')}")
 
 
-def errores():
+def test_errores():
     jpg = foto()
     esperar_error("415 no es imagen", 415, "formato_no_admitido", b"hola", {"filtro": "media"})
     esperar_error("415 formato GIF", 415, "formato_no_admitido", foto(formato="GIF"), {"filtro": "media"})
@@ -147,23 +169,39 @@ def errores():
     with ThreadPoolExecutor(total) as hilos:
         estados = list(hilos.map(lambda _: enviar(grande, {"filtro": "media", "nivel": "fuerte"})[0],
                                  range(total)))
+    print(f"cola: máximo {salud['cola']['maximo']}, {total} simultáneas -> "
+          f"{estados.count(200)} atendidas y {estados.count(429)} rechazadas con 429")
     comprobar("429 cola llena", 429 in estados and 200 in estados and set(estados) <= {200, 429},
               f"{estados.count(200)} atendidas, {estados.count(429)} rechazadas")
 
 
-def main():
-    estado, _, cuerpo = abrir(request.Request(f"{BASE}/api/salud"))
-    comprobar("salud", estado == 200 and json.loads(cuerpo)["gpu_disponible"], f"{estado}")
-    filtros_y_resultado()
-    tipos_de_entrada()
-    errores()
+def test_limites_de_peso_y_pixeles():
+    limites = json.loads(abrir(request.Request(f"{BASE}/api/salud"))[2])["limites"]
+    # Un byte por encima: el servicio lee el cuerpo entero y puede responder. Con mucho más peso
+    # rechaza por Content-Length y cierra la conexión mientras el cliente aún está enviando.
+    pesado = os.urandom(limites["max_mb"] * 2**20 + 1)
+    esperar_error("413 archivo muy grande", 413, "archivo_muy_grande", pesado, {"filtro": "media"})
+    esperar_error("413 píxeles excedidos", 413, "pixeles_excedidos",
+                  foto(9000, 6000, formato="JPEG", quality=30), {"filtro": "media"})
 
-    fallos = [r for r in resultados if not r[1]]
-    for nombre, bien, detalle in resultados:
-        print(f"{'OK   ' if bien else 'FALLO'} {nombre}: {detalle}")
-    print(f"\n{len(resultados) - len(fallos)}/{len(resultados)} correctas")
-    return 1 if fallos else 0
+
+def test_simultaneas_no_mezclan_resultados():
+    """Cada solicitud simultánea tiene su id y recibe el resultado de su propia imagen."""
+    tamanos = [(320, 240), (400, 300), (480, 360), (560, 420)]
+
+    def pedir(tamano):
+        estado, _, cuerpo = enviar(foto(*tamano), {"filtro": "ups"})
+        assert estado == 200, f"{tamano}: {estado}"
+        r = json.loads(cuerpo)
+        imagen = abrir(request.Request(BASE + r["url_resultado"]))[2]
+        return r["id"], Image.open(io.BytesIO(imagen)).size
+
+    for _ in range(5):
+        with ThreadPoolExecutor(len(tamanos)) as hilos:
+            respuestas = list(hilos.map(pedir, tamanos))
+        assert [tamano for _, tamano in respuestas] == tamanos
+        assert len({i for i, _ in respuestas}) == len(tamanos)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(pytest.main([__file__, "-v"]))

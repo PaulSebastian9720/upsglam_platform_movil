@@ -96,6 +96,7 @@ upsglam_gpu_service/
   pruebas/
     validacion.py         Kernels y filtros contra una referencia en NumPy
     prueba_api.py         Prueba de la API con el servicio en ejecución
+    test_ups_mezcla.py    Regla de mezcla del efecto UPS
   consulta_gpu.py         Muestra las características de la GPU y prueba un kernel
   Dockerfile              Imagen del servicio
   pyproject.toml          Dependencias y versión de Python (3.12)

@@ -1,19 +1,20 @@
 """Valida los kernels contra NumPy con entradas pequeñas.
 
-    python pruebas/validacion.py
+    .venv/bin/python -m pytest pruebas/validacion.py
 
 Tres grupos de pruebas:
   1. Resultados conocidos que se pueden calcular a mano (foto plana, escalón, impulso).
   2. Cada paso de la GPU contra una referencia en NumPy, en float y antes del recorte, con
      tamaños que no son múltiplo del bloque (1x1, 5x7, 17x33...).
   3. Los seis filtros completos, ya en 8 bits, contra la misma cadena hecha en NumPy.
-Termina con código 1 si alguna falla.
+Cada grupo es una función test_* que falla con AssertionError en la primera comprobación mala.
 """
 
 import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -32,19 +33,27 @@ TAMANOS = [(1, 1), (5, 7), (16, 16), (17, 33), (40, 23)]
 GX = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float64)
 GY = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float64)
 
-resultados = []
+
+@pytest.fixture(scope="module")
+def gpu():
+    motor = MotorGpu()
+    yield motor
+    motor.cerrar()
+
+
+@pytest.fixture(scope="module")
+def azar():
+    return np.random.default_rng(7)
 
 
 def comprobar(nombre, obtenido, esperado, tolerancia):
     obtenido = np.asarray(obtenido, dtype=np.float64)
     esperado = np.asarray(esperado, dtype=np.float64)
-    if obtenido.shape != esperado.shape:
-        resultados.append((nombre, False, f"forma {obtenido.shape} != {esperado.shape}"))
-        return
+    assert obtenido.shape == esperado.shape, f"{nombre}: forma {obtenido.shape} != {esperado.shape}"
     sin_calcular = int(np.isnan(obtenido).sum())
     diferencia = float(np.nanmax(np.abs(obtenido - esperado))) if obtenido.size else 0.0
-    bien = sin_calcular == 0 and diferencia <= tolerancia
-    resultados.append((nombre, bien, f"dif. máx {diferencia:.4g}, sin calcular {sin_calcular}"))
+    assert sin_calcular == 0 and diferencia <= tolerancia, (
+        f"{nombre}: dif. máx {diferencia:.4g}, sin calcular {sin_calcular}")
 
 
 # ---- Referencias en NumPy, independientes del código de la GPU ----
@@ -119,7 +128,7 @@ def ref_filtro(nombre, imagen, parametros):
 
 # ---- Pruebas ----
 
-def conocidos(gpu):
+def test_resultados_conocidos(gpu):
     plana = np.full((13, 20, 3), 100, dtype=np.uint8)
     gris_plana = np.full((13, 20), 100, dtype=np.float32)
     # Con bordes repetidos una foto plana no cambia, ni siquiera en la orilla.
@@ -155,7 +164,7 @@ def conocidos(gpu):
               gpu.convolucion_rgb(impulso, [filtros.mascara_media(3)], Medidas()), esperado, TOLERANCIA)
 
 
-def pasos_contra_numpy(gpu, azar):
+def test_pasos_contra_numpy(gpu, azar):
     for alto, ancho in TAMANOS:
         tam = f"{ancho}x{alto}"
         color = azar.integers(0, 256, (alto, ancho, 3), dtype=np.uint8)
@@ -179,7 +188,7 @@ def pasos_contra_numpy(gpu, azar):
                       ref_cromatica(color, variante), TOLERANCIA)
 
 
-def filtros_completos(gpu, azar):
+def test_filtros_completos(gpu, azar):
     pasos = filtros.Pasos(gpu)
     casos = [("media", {"nivel": n}) for n in ("bajo", "medio", "fuerte")]
     casos += [("nitidez", {"intensidad": i}) for i in (0.0, 1.0, 2.0)]
@@ -195,27 +204,8 @@ def filtros_completos(gpu, azar):
         comprobar(etiqueta, salida, ref_filtro(nombre, imagen, parametros), TOLERANCIA_8BITS)
         # Medidas: cada lanzamiento cubre la imagen y tiene tiempo.
         cubren = all(l.hilos >= 50 * 37 and l.ms > 0 for l in medidas.lanzamientos)
-        resultados.append((f"{etiqueta} medidas", bool(medidas.lanzamientos) and cubren,
-                           f"{len(medidas.lanzamientos)} kernels, {medidas.ms_kernel:.3f} ms"))
-
-
-def main():
-    gpu = MotorGpu()
-    try:
-        print(gpu.info())
-        azar = np.random.default_rng(7)
-        conocidos(gpu)
-        pasos_contra_numpy(gpu, azar)
-        filtros_completos(gpu, azar)
-    finally:
-        gpu.cerrar()
-
-    fallos = [r for r in resultados if not r[1]]
-    for nombre, bien, detalle in resultados:
-        print(f"{'OK   ' if bien else 'FALLO'} {nombre}: {detalle}")
-    print(f"\n{len(resultados) - len(fallos)}/{len(resultados)} correctas")
-    return 1 if fallos else 0
+        assert bool(medidas.lanzamientos) and cubren, f"{etiqueta} medidas"
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(pytest.main([__file__, "-v"]))

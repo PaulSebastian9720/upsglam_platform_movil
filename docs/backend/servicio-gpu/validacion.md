@@ -11,9 +11,10 @@ sin cubrir.
 | `consulta_gpu.py` | Muestra las características de la GPU y ejecuta un kernel de prueba | Sí | No |
 | `pruebas/validacion.py` | Compara kernels y filtros con una referencia en NumPy | Sí | No |
 | `pruebas/prueba_api.py` | Prueba la API completa con peticiones HTTP reales | Sí (en el servidor) | Sí |
+| `pruebas/test_ups_mezcla.py` | Comprueba la regla de mezcla del efecto UPS | Sí | No |
 
-Todos terminan con código 1 si alguna comprobación falla, salvo `consulta_gpu.py`, que solo muestra
-información.
+Las tres de `pruebas/` se ejecutan con `pytest`, que instala el grupo `dev`. `consulta_gpu.py` solo
+muestra información.
 
 ## 2. Levantar el servicio
 
@@ -86,10 +87,8 @@ Prueba el motor de GPU sin HTTP. Tiene tres grupos de comprobaciones:
    1 nivel, por el redondeo. También comprueba que cada lanzamiento cubra la imagen y que tenga
    tiempo medido.
 
-La salida termina con una línea `N/N correctas`.
-
 ```bash
-uv run python pruebas/validacion.py
+uv run pytest pruebas/validacion.py pruebas/test_ups_mezcla.py
 ```
 
 **Limitaciones.** La referencia en NumPy usa las mismas constantes de `filtros.py` (máscaras,
@@ -99,11 +98,11 @@ la memoria (507).
 
 ## 5. `pruebas/prueba_api.py`
 
-Prueba la API con el servicio en marcha. Acepta la dirección como argumento:
+Prueba la API con el servicio en marcha. La dirección es `http://localhost:8000` o la de la variable
+`URL_SERVICIO`. Si el servicio no responde, las pruebas se marcan como omitidas.
 
 ```bash
-uv run python pruebas/prueba_api.py
-uv run python pruebas/prueba_api.py http://localhost:8001
+uv run pytest pruebas/prueba_api.py
 ```
 
 Cubre:
@@ -114,22 +113,21 @@ Cubre:
 - Tipos de entrada: PNG RGB, PNG de 16 bits en gris, PNG con transparencia, PNG con paleta, JPG en
   gris, JPG CMYK, WEBP, y JPG con orientación EXIF (las dimensiones se intercambian).
 - Errores 415 (no es imagen, formato GIF, imagen cortada), 422 (imagen pequeña, filtro sobel
-  retirado, intensidad fuera de rango o no numérica), 413 (lado excedido), 404 (resultado
+  retirado, intensidad fuera de rango o no numérica), 413 (peso, lado y píxeles excedidos), 404 (resultado
   inexistente) y 429 (con tres veces `MAX_COLA` peticiones simultáneas).
 - Los parámetros que el filtro no usa se ignoran.
+- Solicitudes simultáneas: cada una tiene su identificador y recibe su propio resultado.
 
 No cubre:
 
-- 413 por peso, 503 y 507. El 503 y el 413 por peso se comprueban a mano iniciando una segunda
-  instancia con `CUDA_VISIBLE_DEVICES=""`, `PUERTO=8001` y `MAX_MB=1`. El 507 no tiene prueba.
+- 503 y 507. El 503 se comprueba iniciando el servicio con `CUDA_VISIBLE_DEVICES=""`. El 507 no
+  tiene prueba.
 - Error 500 por CUDA y el borrado de resultados por `TTL_MIN`.
 - Cualquier llamada desde el backend. La integración se prueba desde el backend, no aquí.
 
 ## 6. Qué no está cubierto en general
 
-- No hay pruebas automatizadas de Python en el sentido de `pytest`: los dos scripts son ejecutables
-  con su propia salida.
-- No hay pruebas de rendimiento ni de carga. Las métricas de las respuestas sirven para observar,
+- Estas pruebas no miden rendimiento ni carga. Las métricas de las respuestas sirven para observar,
   no para afirmar cifras.
 - Las pruebas corren en la máquina con GPU que se use en ese momento. No hay una comparación
   automática entre el equipo de desarrollo y el de demostración.
