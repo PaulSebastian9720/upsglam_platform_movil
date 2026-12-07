@@ -1,156 +1,161 @@
 # UPSGlam Backend
 
-API REST reactiva de UPSGlam. Atiende a la aplicación móvil: valida a cada usuario con el
-token de Supabase Auth, guarda perfiles, publicaciones, comentarios y seguidores en
-PostgreSQL, almacena las imágenes en Supabase Storage y delega los filtros de imagen en el
-servicio de GPU. También difunde en tiempo real los me gusta, los comentarios y las publicaciones nuevas mediante SSE.
+API REST de UPSGlam, escrita en Java 21 con Spring Boot 4.2 y Spring WebFlux. La aplicación
+móvil la usa para:
 
-![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?logo=springboot&logoColor=white)
-![Spring WebFlux](https://img.shields.io/badge/Spring_WebFlux-7.1-6DB33F?logo=spring&logoColor=white)
-![Spring Security](https://img.shields.io/badge/Spring_Security-7.2-6DB33F?logo=springsecurity&logoColor=white)
-![Reactor](https://img.shields.io/badge/Reactor-3.9-6DB33F?logo=spring&logoColor=white)
-![R2DBC](https://img.shields.io/badge/R2DBC_PostgreSQL-1.1-336791?logo=postgresql&logoColor=white)
-![Maven](https://img.shields.io/badge/Maven-3.10-C71A36?logo=apachemaven&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-Auth_%7C_Storage_%7C_PostgreSQL-3FCF8E?logo=supabase&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+- leer y editar perfiles, publicaciones, comentarios y seguidores, guardados en PostgreSQL
+  (Supabase);
+- guardar las imágenes en Supabase Storage;
+- aplicar los filtros de imagen a través del servicio de GPU;
+- recibir en tiempo real (SSE) los me gusta, los comentarios y las publicaciones nuevas.
 
-## Papel en el sistema
-
-La aplicación móvil solo se comunica con el backend. El backend es el único componente que
-usa la clave secreta de Supabase y el único que se comunica con el servicio de GPU.
+La app solo habla con este backend. El backend es el único componente que usa la clave
+secreta de Supabase y el único que llama al servicio de GPU.
 
 ```mermaid
 flowchart LR
     App["Aplicación móvil"] -->|"HTTP + JWT"| API["Backend<br/>(Spring WebFlux)"]
-    App -.->|"inicio de sesión"| Auth["Supabase Auth"]
     API -->|"R2DBC"| DB[("PostgreSQL<br/>(Supabase)")]
     API -->|"HTTPS"| St["Supabase Storage"]
-    API -->|"HTTP"| GPU["Servicio de GPU<br/>(FastAPI + PyCUDA)"]
-    API -.->|"claves públicas (JWKS)"| Auth
+    API -->|"HTTP"| GPU["Servicio de GPU"]
+    API -.->|"claves públicas (JWKS)"| Auth["Supabase Auth"]
 ```
-
-## Tecnologías y bibliotecas
-
-| Tecnología | Versión | Para qué |
-|---|---|---|
-| Java | 21 | Lenguaje y plataforma de ejecución |
-| Spring Boot | 4.2.0 | Configuración y arranque |
-| Spring WebFlux | 7.1.0 | API REST y SSE sin bloqueo |
-| Reactor Netty | 1.4.0 | Servidor HTTP y cliente web sin bloqueo |
-| Project Reactor | 3.9.0 | `Mono` y `Flux` |
-| Spring Security | 7.2.0 | Servidor de recursos OAuth 2.0 con JWT (ES256) |
-| Nimbus JOSE + JWT | 10.9.1 | Validación de las firmas de los tokens |
-| Spring Data R2DBC y Spring R2DBC | 4.2.0 y 7.1.0 | Acceso reactivo a PostgreSQL con `DatabaseClient` |
-| r2dbc-postgresql | 1.1.3 | Controlador de PostgreSQL |
-| r2dbc-pool | 1.0.2 | Pool de conexiones |
-| PostgreSQL JDBC | 42.7.14 | Controlador que aporta el starter de R2DBC; no se usa en las consultas |
-| Jackson | 3.1.8 | Serialización JSON |
-| Hibernate Validator | 9.1.6 | Incluido por `spring-boot-starter-validation`; las reglas de la API se validan en los servicios y `ManejadorErrores` traduce también sus excepciones de restricción |
-| Lombok | 1.18.48 | Reducción de código repetitivo (dependencia opcional, solo en compilación) |
-| Maven Wrapper | 3.10 | Compilación y pruebas |
-| JUnit Jupiter | 6.1.3 | Pruebas unitarias y de controlador |
-| Mockito | 5.24.0 | Dobles de prueba |
-| AssertJ | 3.27.7 | Aserciones |
-| reactor-test | 3.9.0 | `StepVerifier` para probar flujos reactivos |
-| `spring-security-test` | 7.2.0 | `mockJwt()` en las pruebas de seguridad |
-| `spring-boot-starter-webflux-test` | 4.2.0 | `WebTestClient` y `@WebFluxTest` |
-
-Las versiones son las que fija Spring Boot 4.2.0 en el `pom.xml` (`./mvnw dependency:list`).
 
 ## Requisitos
 
-- JDK 21.
-- Un proyecto de Supabase con las migraciones de [`infra/supabase/`](../infra/supabase/)
-  aplicadas, y sus credenciales en `infra/supabase/.env` (plantilla: `.env.example`).
-  Ver [docs/base_de_datos/supabase.md](../docs/base_de_datos/supabase.md).
-- El [servicio de GPU](../upsglam_gpu_service/README.md) en ejecución para aplicar filtros.
-  Sin él, el resto de las funciones sigue disponible y `GET /api/salud` informa
-  `gpu: no_disponible`.
-- Para el despliegue: Docker con Compose y, para el servicio de GPU, NVIDIA Container
-  Toolkit.
+| Requisito | Detalle |
+|---|---|
+| JDK 21 | `java -version` debe mostrar la versión 21. El `pom.xml` fija `java.version` en 21 |
+| Maven | No hace falta instalarlo. El proyecto incluye el Maven Wrapper (`mvnw` y `mvnw.cmd`), que usa Maven 3.10.2 |
+| Proyecto de Supabase | Solo para ejecutar con datos reales. Migraciones en [`../infra/supabase/migrations`](../infra/supabase/migrations) y credenciales en `../infra/supabase/.env`; la plantilla es `.env.example`. Ver [Base de datos y Supabase](../docs/base_de_datos/supabase.md) |
+| Servicio de GPU | Opcional en local. Sin él, `GET /api/salud` informa `gpu: no_disponible` y aplicar un filtro responde `503`. Ver [servicio de GPU](../upsglam_gpu_service/README.md) |
+| Docker | Solo para el despliegue. Ver [configuración y despliegue](../docs/backend/configuracion.md) |
 
-## Arranque local
+En Git Bash se usa `./mvnw`. En PowerShell o el símbolo del sistema, `.\mvnw.cmd`.
 
-Desde `upsglam_backend/`, con las variables del archivo `.env` cargadas solo en el proceso
-que ejecuta la aplicación:
+## Compilar
 
 ```bash
-set -a; . ../infra/supabase/.env; set +a; ./mvnw spring-boot:run
+./mvnw compile
 ```
 
-La API queda en `http://localhost:8080/api`. Si el servicio de GPU no está en
-`http://localhost:8000`, se define la variable `GPU_URL` antes de arrancar.
+Las clases quedan en `target/classes/`.
 
-Para comprobar que responde:
+## Ejecutar en local
+
+La aplicación necesita las variables de configuración. Las de base de datos, Storage y
+validación de tokens no tienen valor por defecto, así que sin ellas no arranca. La lista
+completa, con su propósito, está en [docs/backend/configuracion.md](../docs/backend/configuracion.md).
+
+Con Git Bash, desde `upsglam_backend/`:
+
+```bash
+set -a; . ../infra/supabase/.env; set +a
+./mvnw spring-boot:run
+```
+
+`set -a` exporta las variables que define el archivo solo al proceso que se ejecuta a
+continuación. El archivo se lee con el shell, así que cada línea debe tener la forma
+`CLAVE=valor`; un valor con espacios o con caracteres especiales debe ir entre comillas simples.
+
+En PowerShell, las variables se definen una por una antes de ejecutar el wrapper:
+
+```powershell
+$env:DB_R2DBC_URL = '...'
+.\mvnw.cmd spring-boot:run
+```
+
+La API queda en `http://localhost:8080/api`. Para comprobar que responde:
 
 ```bash
 curl http://localhost:8080/api/salud
 ```
 
-## Arranque con Docker Compose
-
-Desde la raíz del repositorio, con la imagen del servicio de GPU construida de antemano:
-
-```bash
-docker build -t upsglam-gpu:0.1 upsglam_gpu_service
-```
-```bash
-docker compose -f infra/docker-compose.yml up -d --build
-```
-```bash
-docker compose -f infra/docker-compose.yml ps
-```
-```bash
-docker compose -f infra/docker-compose.yml down
-```
-
-El backend queda publicado en el puerto 8080. El detalle de los servicios, las variables de
-entorno y el uso desde un teléfono en la red local está en [docs/despliegue.md](docs/despliegue.md).
+Si el servicio de GPU no está en `http://localhost:8000`, se define `GPU_URL` antes de
+arrancar. El puerto se cambia con `PUERTO`.
 
 ## Pruebas
-
-Compila, ejecuta las pruebas unitarias y de controlador (no requieren Supabase ni GPU) y
-empaqueta:
 
 ```bash
 ./mvnw verify
 ```
 
-## Estructura
+Este comando compila, ejecuta todas las pruebas y empaqueta el JAR en
+`target/upsglam_backend-0.0.1-SNAPSHOT.jar`. Las pruebas no necesitan Supabase ni el servicio
+de GPU:
 
-El paquete raíz es `ups.psn.jcr`. Cada recurso tiene su paquete, con un controlador (rutas y
-validación de la entrada), un servicio (reglas de negocio), un repositorio (consultas SQL) y
-los `dto` de entrada y salida.
+- [`src/test/resources/application.properties`](src/test/resources/application.properties)
+  activa el perfil `test`;
+- [`src/test/resources/application-test.yaml`](src/test/resources/application-test.yaml)
+  define valores ficticios para la base de datos, el emisor de los tokens y Storage.
 
+Para ejecutar una sola clase de prueba:
+
+```bash
+./mvnw test -Dtest=CursorTest
 ```
-upsglam_backend/
-├── Dockerfile
-├── pom.xml
-├── docs/                     documentación del backend
-└── src/
-    ├── main/
-    │   ├── java/ups/psn/jcr/
-    │   │   ├── config/          seguridad, clientes web, propiedades
-    │   │   ├── comun/           errores, paginación por cursor, lectura de archivos
-    │   │   ├── perfiles/        perfil propio y ajeno, avatar, disponibilidad de usuario
-    │   │   ├── procesamientos/  filtros, procesamientos e historial
-    │   │   ├── publicaciones/   publicaciones, Inicio
-    │   │   ├── social/          me gusta, comentarios, seguidores
-    │   │   ├── eventos/         difusión en tiempo real (SSE)
-    │   │   ├── salud/           estado del backend
-    │   │   └── integracion/     clientes de Supabase Storage y del servicio de GPU
-    │   └── resources/application.yaml
-    └── test/                    pruebas unitarias y de controlador
-```
+
+El enfoque de cada tipo de prueba está en [desarrollo.md](../docs/backend/desarrollo.md).
+
+## Estructura del código
+
+El paquete raíz es `ups.psn.jcr`, en [`src/main/java/ups/psn/jcr/`](src/main/java/ups/psn/jcr/).
+Los recursos de la API están cada uno en su paquete. Dentro de cada uno, el controlador
+define las rutas, el servicio aplica la lógica, el repositorio ejecuta el SQL y `dto/`
+contiene las peticiones y respuestas.
+
+**`UpsglamBackendApplication.java`**. Punto de entrada. La anotación `@SpringBootApplication`
+está en el paquete raíz, así que Spring explora todos los subpaquetes.
+
+**[`config/`](src/main/java/ups/psn/jcr/config/)**. Configuración de Spring: la cadena de
+seguridad y el validador del token, los clientes `WebClient` de Storage y de la GPU, el
+catálogo de filtros, Jackson y las propiedades `upsglam.*`, que son `record` con
+`@ConfigurationProperties`.
+
+**[`comun/`](src/main/java/ups/psn/jcr/comun/)**. Piezas que usan varios recursos:
+`ErrorApi` y `ManejadorErrores` para los errores, la paginación por cursor (`Paginacion`,
+`Cursor`, `Pagina`), `Subidas` para leer archivos `multipart` en memoria, `FormatoImagen`
+para reconocer JPEG, PNG y WEBP por sus primeros bytes, e `Identificadores` para los UUID
+de las rutas.
+
+**[`perfiles/`](src/main/java/ups/psn/jcr/perfiles/)**. Perfil propio y ajeno, edición del
+nombre y la descripción, avatar y la consulta pública de disponibilidad de un nombre de
+usuario.
+
+**[`publicaciones/`](src/main/java/ups/psn/jcr/publicaciones/)**. Crear una publicación a
+partir de un procesamiento, las listas de publicaciones (inicio y por usuario), y la edición
+y eliminación de las propias.
+
+**[`procesamientos/`](src/main/java/ups/psn/jcr/procesamientos/)**. Catálogo de filtros y
+validación de sus parámetros, el flujo completo de aplicar un filtro (`ProcesamientosService`
+coordina la base, Storage y la GPU), las métricas y el historial.
+
+**[`social/`](src/main/java/ups/psn/jcr/social/)**. Me gusta, comentarios y seguidores.
+Al cambiar algo, llama una sola vez a `EmisorEventosSociales`. La implementación por defecto
+descarta los eventos; `eventos/` la reemplaza.
+
+**[`eventos/`](src/main/java/ups/psn/jcr/eventos/)**. Difusión en tiempo real por SSE. Un
+emisor en memoria recibe los cambios y `EventosService` arma el flujo de cada conexión,
+con los eventos que puede ver el usuario.
+
+**[`salud/`](src/main/java/ups/psn/jcr/salud/)**. `GET /api/salud`. Consulta la base de
+datos y el servicio de GPU a la vez; si la base no responde, la respuesta es `503`.
+
+**[`integracion/`](src/main/java/ups/psn/jcr/integracion/)**. Clientes de los servicios
+externos. `ClienteStorage` es el único lugar donde se usa la clave secreta de Supabase;
+`ClienteGpu` traduce las respuestas y las fallas del servicio de GPU.
+
+**[`src/test/java/ups/psn/jcr/`](src/test/java/ups/psn/jcr/)**. Tiene los mismos paquetes
+que `src/main`, con las pruebas de cada uno. Los detalles de cada tipo de prueba están en
+[desarrollo.md](../docs/backend/desarrollo.md).
 
 ## Documentación
 
 | Documento | Contenido |
 |---|---|
-| [docs/arquitectura.md](docs/arquitectura.md) | Componentes, capas, recorrido de un filtro, eventos, datos y errores |
-| [docs/api.md](docs/api.md) | Referencia de todas las rutas |
-| [docs/seguridad.md](docs/seguridad.md) | Autenticación, propiedad de los datos, imágenes y secretos |
-| [docs/despliegue.md](docs/despliegue.md) | Docker Compose, variables de entorno, salud y red local |
-| [Base de datos y Supabase](../docs/base_de_datos/supabase.md) | Modelo relacional, Storage y Auth |
-| [Servicio de filtros en GPU](../docs/backend/servicio-gpu.md) | Contrato del servicio que consume el backend |
+| [desarrollo.md](../docs/backend/desarrollo.md) | Compilar, ejecutar, probar y organizar el código |
+| [configuracion.md](../docs/backend/configuracion.md) | Variables de entorno, Docker Compose y ejecución |
+| [arquitectura.md](../docs/backend/arquitectura.md) | Descripción del sistema, flujo de procesamiento y concurrencia |
+| [api.md](../docs/backend/api.md) | Referencia de la API |
+| [seguridad.md](../docs/backend/seguridad.md) | Validación del token y propiedad de los datos |
+| [servicio-gpu.md](../docs/backend/servicio-gpu.md) | Contrato del servicio de GPU que consume el backend |

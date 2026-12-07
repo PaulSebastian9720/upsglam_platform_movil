@@ -54,10 +54,10 @@ servicio dedicado.
 | Componente | Carpeta | Descripción | Documentación |
 |---|---|---|---|
 | Aplicación móvil | [`upsglam_movil/`](upsglam_movil/) | Flutter para Android e iOS: cámara, editor de filtros, Inicio, perfiles, historial y tiempo real | [README](upsglam_movil/README.md), [reglas del frontend](docs/frontend/reglas/README.md) |
-| Backend | [`upsglam_backend/`](upsglam_backend/) | API REST reactiva con Spring WebFlux, R2DBC y seguridad con JWT; difunde eventos por SSE | [README](upsglam_backend/README.md), [documentación del backend](upsglam_backend/docs/arquitectura.md) |
+| Backend | [`upsglam_backend/`](upsglam_backend/) | API REST reactiva con Spring WebFlux, R2DBC y seguridad con JWT; difunde eventos por SSE | [README](upsglam_backend/README.md), [documentación del backend](docs/backend/README.md) |
 | Servicio de GPU | [`upsglam_gpu_service/`](upsglam_gpu_service/) | FastAPI y PyCUDA: seis filtros con kernels propios y métricas por ejecución | [README](upsglam_gpu_service/README.md), [servicio de filtros](docs/backend/servicio-gpu.md) |
 | Base de datos y Supabase | [`infra/supabase/`](infra/supabase/) | Migraciones SQL, Storage y Auth | [Base de datos y Supabase](docs/base_de_datos/supabase.md) |
-| Despliegue | [`infra/docker-compose.yml`](infra/docker-compose.yml) | Compose con el backend y el servicio de GPU | [Despliegue del backend](upsglam_backend/docs/despliegue.md) |
+| Despliegue | [`infra/docker-compose.yml`](infra/docker-compose.yml) | Compose con el backend y el servicio de GPU | [Configuración y despliegue](docs/backend/configuracion.md) |
 
 ## Puesta en marcha
 
@@ -117,7 +117,7 @@ el APK de publicación, está en [upsglam_movil/README.md](upsglam_movil/README.
 | Documento | Contenido |
 |---|---|
 | [docs/frontend/reglas/](docs/frontend/reglas/README.md) | Normas de diseño y desarrollo de la aplicación móvil |
-| [upsglam_backend/docs/](upsglam_backend/README.md#documentación) | Arquitectura, API, seguridad y despliegue del backend |
+| [docs/backend/](docs/backend/README.md) | Arquitectura, API, seguridad, configuración y desarrollo del backend |
 | [docs/backend/servicio-gpu.md](docs/backend/servicio-gpu.md) | Filtros, ejecución en GPU, contrato y validación del servicio |
 | [docs/base_de_datos/supabase.md](docs/base_de_datos/supabase.md) | Modelo relacional, Storage y Auth |
 

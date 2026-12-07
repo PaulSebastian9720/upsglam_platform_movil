@@ -1,24 +1,24 @@
 # API del servicio de GPU
 
-Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md).
+Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md). Este documento
+describe el contrato HTTP tal como lo implementa `src/main.py`.
 
-## 1. Interfaz REST
+## 1. Rutas
 
-Base: `http://<host>:8000`. Toda respuesta lleva la cabecera `X-Request-Id`, igual al `id`
-del cuerpo y al que aparece en los registros del servicio. La documentación interactiva, con
-la que se puede probar cada ruta, está en `/docs`.
-
-```bash
-cd upsglam_gpu_service
-.venv/bin/python src/main.py
-```
+Base: `http://<host>:8000` (`PUERTO` cambia el puerto). Desde fuera de Docker, el servicio
+local escucha en `http://localhost:8000`.
 
 | Método | Ruta | Uso |
 |---|---|---|
-| `POST` | `/api/procesar` | Aplica un filtro y devuelve el id y las métricas |
-| `GET` | `/api/resultados/{id}` | Descarga la imagen procesada (JPEG) |
-| `GET` | `/api/filtros` | Filtros y parámetros admitidos |
-| `GET` | `/api/salud` | Estado de la GPU, la cola y los límites; 503 si no hay GPU |
+| `POST` | `/api/procesar` | Aplica un filtro a una foto y devuelve el `id` y las métricas |
+| `GET` | `/api/resultados/{id}` | Descarga la imagen procesada en JPEG |
+| `GET` | `/api/filtros` | Lista los filtros y sus parámetros |
+| `GET` | `/api/salud` | Estado de la GPU, de la cola y de los límites |
+
+La documentación interactiva, con la que se puede probar cada ruta, está en `/docs`.
+
+Todas las respuestas, también los errores, llevan la cabecera `X-Request-Id`. Su valor es igual
+al campo `id` del cuerpo y al que aparece en los registros del servicio.
 
 ### 1.1 `POST /api/procesar`
 
@@ -28,18 +28,17 @@ Petición `multipart/form-data`:
 |---|---|---|
 | `imagen` | Sí | Archivo JPG, PNG o WEBP |
 | `filtro` | Sí | `media`, `nitidez`, `laplaciano`, `relieve`, `ups`, `cromatica` |
-| `nivel` | No | Solo `media`: `bajo`, `medio`, `fuerte` |
-| `intensidad` | No | `nitidez` y `relieve`: 0 a 2; `laplaciano`: 3 a 10 |
-| `variante` | No | Solo `cromatica`: `horizontal`, `vertical`, `extremo` |
+| `nivel` | No | Solo para `media`: `bajo`, `medio` (por defecto), `fuerte` |
+| `intensidad` | No | `nitidez` y `relieve`: de 0 a 2 (por defecto 1). `laplaciano`: de 3 a 10 (por defecto 6) |
+| `variante` | No | Solo para `cromatica`: `horizontal` (por defecto), `vertical`, `extremo` |
 
-Los parámetros omitidos toman el valor por defecto de la
-[sección 1 de filtros.md](filtros.md#1-filtros). Los que el filtro no usa se ignoran (la
-documentación interactiva envía todos los campos); `parametros`, en la respuesta, indica los
-que se aplicaron.
+Un parámetro que el filtro no usa se ignora. Así, `nivel` enviado con `filtro=ups` no da error
+y no aparece en la respuesta. Los valores por defecto se describen en
+[filtros.md](filtros.md#1-resumen).
 
-Sobel ya no es un filtro público: `filtro=sobel` responde 422 (`parametro_invalido`). Su
-kernel sigue en el servicio porque UPS lo usa internamente; ver la nota al inicio de
-[filtros.md](filtros.md#1-filtros).
+El campo `filtro` acepta solo los seis nombres de la tabla. Sobel ya no es un filtro público: con
+`filtro=sobel` la API responde 422 (`parametro_invalido`). Su kernel sigue en el código porque
+UPS lo usa internamente.
 
 Respuesta 200:
 
@@ -68,61 +67,91 @@ Respuesta 200:
 }
 ```
 
-- `metricas` contiene lo que exige la rúbrica. Cuando el filtro lanza varios kernels,
-  `hilos_lanzados` y `ms_kernel` son la suma y `kernels` detalla cada uno.
-- `tiempos_ms.gpu` incluye copias, kernels y los pasos en CPU del filtro; `total` abarca toda
-  la solicitud.
-- `parametros` devuelve los valores aplicados, incluidos los valores por defecto.
-- `ancho` y `alto` corresponden a la imagen ya girada según su orientación EXIF.
+Los valores de este ejemplo son ilustrativos.
+
+| Campo | Significado |
+|---|---|
+| `parametros` | Valores aplicados, incluidos los que tomaron el valor por defecto |
+| `ancho`, `alto` | Tamaño de la imagen ya girada según su orientación EXIF |
+| `metricas.bloque`, `metricas.grid` | Bloque y malla del primer kernel; en los filtros de varios kernels, la misma malla |
+| `metricas.hilos_lanzados`, `metricas.ms_kernel` | Suma de todos los kernels del filtro |
+| `metricas.kernels` | Un elemento por lanzamiento, en orden de ejecución |
+| `tiempos_ms` | Tiempos de la solicitud; el significado de cada uno está en [ejecucion.md](ejecucion.md#7-métricas) |
+| `url_resultado` | Ruta para descargar la imagen con `GET` |
 
 ### 1.2 `GET /api/resultados/{id}`
 
-Devuelve la imagen en JPEG (calidad 92): en color para Media, Nitidez, Relieve, UPS y
-Cromática, y en gris para Laplaciano. El resultado se borra a los `TTL_MIN` minutos; después
-la ruta responde 404.
+Devuelve la imagen como `image/jpeg` con calidad 92 y el nombre `upsglam_{id}.jpg`. Media,
+Nitidez, Relieve, UPS y Cromática devuelven color; Laplaciano devuelve escala de grises.
 
-### 1.3 Uso desde el backend Java
+El `id` debe tener 32 caracteres hexadecimales. Si no tiene ese formato, o si el resultado no
+existe o ya se borró, la ruta responde 404 (`resultado_no_encontrado`). Los resultados se
+guardan `TTL_MIN` minutos (10 por defecto). La limpieza corre cada 60 segundos, así que el
+borrado ocurre entre `TTL_MIN` y `TTL_MIN` más un minuto después de crearse el resultado.
 
-El backend envía la foto con `WebClient` (multipart), lee el JSON y, con el `id`, descarga
-la imagen para guardarla en Supabase Storage. Ante 429 puede reintentar tras unos segundos;
-ante 503 o 507 no tiene sentido reintentar de inmediato.
+### 1.3 `GET /api/filtros`
 
-## 2. Límites y errores
+Devuelve, para cada filtro, sus parámetros con su tipo, sus valores y su valor por defecto.
+Sobel no aparece en la lista.
 
-El servicio no redimensiona la imagen. La aplicación móvil reduce el lado mayor a 2560 px
-antes de enviarla; el servicio acepta cualquier imagen dentro de los límites siguientes,
-definidos en `src/config.py`, hasta `MAX_LADO`.
+### 1.4 `GET /api/salud`
 
-| Variable | Valor por defecto | Respuesta al excederlo |
-|---|---|---|
-| `MAX_MB` | 25 MB | 413 |
-| `MIN_LADO` | 64 px | 422 |
-| `MAX_LADO` | 12 000 px | 413 |
-| `MAX_PIXELES` | 50 000 000 | 413 |
-| `MAX_COLA` | 4 solicitudes | 429 |
-| `TTL_MIN` | 10 min | El resultado se elimina |
-| `BLOQUE` | 16 | — |
+Responde 200 si la GPU está disponible y 503 si no. El cuerpo tiene la misma forma en los dos
+casos:
 
-Los servicios lanzan `ErrorServicio` con un código de texto; `main.py` lo traduce a HTTP
-con la tabla `ESTADOS_HTTP`.
+| Campo | Contenido |
+|---|---|
+| `gpu_disponible` | `true` o `false` |
+| `error` | Motivo de la falla al iniciar CUDA, o `null` |
+| `gpu` | Nombre, capacidad de cómputo, memoria total y libre, versión del controlador, de PyCUDA y tiempos de arranque. Es `null` si no hay GPU |
+| `cola` | Solicitudes en curso (`pendientes`), límite (`maximo`), atendidas y rechazadas |
+| `limites` | `max_mb`, `min_lado`, `max_lado` y `max_pixeles` vigentes |
 
-| HTTP | Código (`error`) | Causa |
+Si la GPU no está disponible, el servicio sigue en marcha: `/api/salud` responde 503 y las
+solicitudes de procesamiento responden 503 (`gpu_no_disponible`).
+
+## 2. Límites
+
+El servicio no redimensiona las fotos. La aplicación móvil reduce el lado mayor a 2560 px antes de
+enviarla; el servicio acepta cualquier imagen dentro de estos límites.
+
+| Variable | Por defecto | Qué limita | Respuesta si se excede |
+|---|---|---|---|
+| `MAX_MB` | 25 | Peso del archivo | 413 `archivo_muy_grande` |
+| `MIN_LADO` | 64 px | Lado más corto | 422 `imagen_muy_pequena` |
+| `MAX_LADO` | 12 000 px | Lado más largo | 413 `lado_excedido` |
+| `MAX_PIXELES` | 50 000 000 | Ancho por alto | 413 `pixeles_excedidos` |
+| `MAX_COLA` | 4 | Solicitudes en curso (incluida la que se procesa) | 429 `cola_llena` |
+| `TTL_MIN` | 10 | Minutos que vive un resultado | 404 al pedirlo |
+
+Los valores se cambian con variables de entorno. `config.py` es el único lugar donde se leen.
+
+## 3. Errores
+
+Cada error tiene un código de texto (`error`) y un estado HTTP. Las causas se traducen en
+`main.py` con la tabla `ESTADOS_HTTP`.
+
+| HTTP | `error` | Causa |
 |---|---|---|
 | 413 | `archivo_muy_grande` | El archivo pesa más de `MAX_MB` |
 | 413 | `lado_excedido` | Un lado pasa de `MAX_LADO` |
-| 413 | `pixeles_excedidos` | Ancho × alto pasa de `MAX_PIXELES` |
-| 415 | `formato_no_admitido` | No es JPG, PNG ni WEBP (el formato se lee del contenido, no de la extensión) |
-| 415 | `imagen_danada` | El archivo está incompleto o no se pueden leer sus píxeles |
+| 413 | `pixeles_excedidos` | Ancho por alto pasa de `MAX_PIXELES` |
+| 415 | `formato_no_admitido` | El contenido no es JPG, PNG ni WEBP. El formato se lee del contenido, no de la extensión |
+| 415 | `imagen_danada` | La imagen está incompleta o sus píxeles no se pueden leer |
 | 422 | `imagen_muy_pequena` | Un lado mide menos de `MIN_LADO` |
-| 422 | `filtro_desconocido` | El filtro no existe |
-| 422 | `parametro_invalido` | Parámetro fuera de rango o con tipo equivocado |
-| 404 | `resultado_no_encontrado` | El id no existe o el resultado ya se borró |
-| 429 | `cola_llena` | Hay `MAX_COLA` solicitudes en curso |
-| 503 | `gpu_no_disponible` | No se pudo iniciar CUDA |
+| 422 | `parametro_invalido` | Filtro desconocido, parámetro fuera de rango, de tipo incorrecto o un valor no admitido |
+| 404 | `resultado_no_encontrado` | El `id` no existe, no tiene el formato correcto o ya se borró |
+| 429 | `cola_llena` | Ya hay `MAX_COLA` solicitudes en curso |
+| 503 | `gpu_no_disponible` | CUDA no se pudo iniciar |
 | 507 | `memoria_gpu_insuficiente` | La imagen no cabe en la memoria libre de la GPU |
-| 500 | `error_cuda`, `error_interno` | Falla inesperada |
+| 500 | `error_cuda` | Error de CUDA durante un filtro |
+| 500 | `error_interno` | Error no previsto |
 
-Cuerpo de todos los errores:
+Un filtro desconocido no llega a la validación interna: FastAPI rechaza el valor de `filtro` antes
+y la respuesta es `parametro_invalido`. El código `filtro_desconocido` existe, pero solo se
+produce al llamar a la validación desde Python, no por HTTP.
+
+Cuerpo de un error:
 
 ```json
 {
@@ -134,4 +163,27 @@ Cuerpo de todos los errores:
 }
 ```
 
-`metricas` es `null` porque la solicitud falló antes de lanzar los kernels.
+`metricas` vale `null` porque la solicitud falló antes de lanzar los kernels.
+
+## 4. Ejemplos con curl
+
+Procesar una foto con el filtro de nitidez:
+
+```bash
+curl -s -X POST http://localhost:8000/api/procesar \
+  -F "imagen=@foto.jpg" \
+  -F "filtro=nitidez" \
+  -F "intensidad=1.5"
+```
+
+Descargar el resultado, con el `id` de la respuesta anterior:
+
+```bash
+curl -s -o resultado.jpg http://localhost:8000/api/resultados/0d6f1c3e9b6a4f0e8f7d2a1b3c4d5e6f
+```
+
+Consultar el estado de la GPU:
+
+```bash
+curl -s http://localhost:8000/api/salud
+```

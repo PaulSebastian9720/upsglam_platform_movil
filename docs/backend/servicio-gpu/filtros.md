@@ -1,69 +1,82 @@
 # Filtros del servicio de GPU
 
-Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md).
+Parte de la documentación del [servicio de filtros en GPU](../servicio-gpu.md). Las máscaras y
+los parámetros están definidos en `src/filtros.py`.
 
-## 1. Filtros
+## 1. Resumen
 
-Todos los filtros reciben una imagen RGB de 8 bits. Media, Nitidez, Relieve, UPS y
-Cromática devuelven una imagen en color; Laplaciano la devuelve en escala de grises.
+Todos los filtros reciben una foto RGB de 8 bits. Media, Nitidez, Relieve, UPS y Cromática
+devuelven color; Laplaciano devuelve escala de grises.
 
-Sobel ya no se ofrece como filtro propio: queda retirado de `PARAMETROS` y de `FILTROS` en
-`filtros.py`, así que `/api/filtros` no lo anuncia y `/api/procesar` responde 422 si se
-pide. Su kernel, su función `sobel` y el método `MotorGpu.sobel` siguen en el código sin
-cambios porque UPS los usa internamente.
-
-| Filtro | Secuencia de pasos | Parámetro | Valores | Por defecto |
+| Filtro | Pasos | Parámetro | Valores | Por defecto |
 |---|---|---|---|---|
-| Media | `convolucion_rgb` con máscara de promedio k×k | `nivel` | bajo (3), medio (9), fuerte (21) | medio |
-| Nitidez | `convolucion_rgb` con máscara de nitidez | `intensidad` | 0 a 2 | 1 |
-| Laplaciano | gris, `convolucion_gris` (gaussiano 5×5 y Laplaciano × intensidad), valor absoluto | `intensidad` | 3 a 10 | 6 |
-| Relieve | `convolucion_rgb` con máscara de relieve | `intensidad` | 0 a 2 | 1 |
-| UPS | gris, `sobel` y `colorear_ups` | — | — | — |
-| Cromática | `cromatica` | `variante` | horizontal, vertical, extremo | horizontal |
+| Media | Convolución RGB con máscara de promedio k×k | `nivel` | bajo (k=3), medio (k=9), fuerte (k=21) | medio |
+| Nitidez | Convolución RGB con máscara de nitidez mezclada | `intensidad` | 0 a 2 | 1 |
+| Laplaciano | Gris, suavizado gaussiano 5×5 y Laplaciano, valor absoluto | `intensidad` | 3 a 10 | 6 |
+| Relieve | Convolución RGB con máscara de relieve mezclada | `intensidad` | 0 a 2 | 1 |
+| UPS | Gris, Sobel y colores UPS | Ninguno | | |
+| Cromática | Desplazamiento de rojo y azul | `variante` | horizontal, vertical, extremo | horizontal |
 
-Todos los filtros terminan con la conversión a 8 bits.
+Todos los filtros terminan con el paso a 8 bits (redondeo y recorte entre 0 y 255).
 
-Detalles de diseño:
+Sobel ya no se ofrece como filtro propio. Su función y su kernel se mantienen porque el filtro
+UPS los usa; `/api/filtros` no lo lista.
 
-- **Intensidad en Nitidez y Relieve.** La máscara aplicada es
-  `(1 − i)·identidad + i·máscara`. Por la linealidad de la convolución, el resultado equivale a
-  mezclar la imagen original con la filtrada, pero se obtiene en una sola pasada. Con `i = 0`
-  la imagen no cambia y con `i > 1` el efecto se acentúa.
-- **Laplaciano del gaussiano.** Antes del Laplaciano se aplica un suavizado gaussiano de 5×5
-  (coeficientes binomiales 1-4-6-4-1, normalizados entre 256). Sin este paso, el ruido del
-  sensor y los artefactos de compresión JPEG aparecen como bordes. Sobel no lo requiere,
-  porque su máscara ya incluye un suavizado 1-2-1.
-- **Sobel (retirado como filtro propio).** `horizontal` resalta los bordes horizontales
-  (|gy|), `vertical` los verticales (|gx|) y `ambas` calcula la magnitud √(gx² + gy²). Sigue
-  en el código, sin un endpoint propio, porque UPS lo necesita.
-- **Relieve.** La máscara suma 1, de modo que las zonas uniformes conservan su color.
-- **UPS.** El nivel de gris determina el color de fondo dentro de un degradado del azul
-  #013871 (zonas oscuras) al amarillo #FFC72C (zonas claras). Sobre ese fondo se trazan los
-  bordes de Sobel con el color opuesto al del fondo, con una fuerza de 0,4.
-- **Cromática.** Desplaza el canal rojo y el azul en sentidos opuestos; el verde no se
-  mueve. No usa `convolucion_rgb` porque esa convolución aplica la misma máscara a los tres
-  canales, y aquí cada canal necesita una máscara distinta (ver el ejemplo en la
-  sección 1.3).
+## 2. Dónde actúa cada parámetro
 
-### 1.1 Dónde actúa cada parámetro
-
-| Parámetro | Momento | Dónde | Qué modifica |
+| Parámetro | Momento | Dónde | Qué cambia |
 |---|---|---|---|
 | `nivel` (Media) | Antes de la convolución | CPU, `mascara_media` | Tamaño k de la máscara |
 | `intensidad` (Nitidez, Relieve) | Antes de la convolución | CPU, `mezclar` | Coeficientes de la máscara |
-| `intensidad` (Laplaciano) | Antes de la convolución | CPU, `laplaciano` | Multiplica los coeficientes de la máscara |
-| Fuerza de bordes (UPS, fija en 0,4) | Durante el kernel | GPU, `colorear_ups` | Peso del color de borde |
-| `variante` (Cromática) | Durante el kernel | GPU, `cromatica` | Cuánto y en qué eje se desplazan rojo y azul |
+| `intensidad` (Laplaciano) | Antes de la convolución | CPU, `laplaciano` | Coeficientes del Laplaciano |
+| Fuerza de bordes de UPS (fija en 0,4) | Dentro del kernel | GPU, `colorear_ups` | Peso del color de borde |
+| `variante` (Cromática) | Dentro del kernel | GPU, `cromatica` | Eje y distancia del desplazamiento |
 
-Construir o mezclar una máscara en CPU cuesta a lo sumo 441 operaciones, sin importar el
-tamaño de la imagen; la convolución, que recorre todos los píxeles, se ejecuta siempre en GPU.
-Todo parámetro actúa sobre la máscara o dentro del kernel; ninguno se aplica sobre la imagen
-resultante. Después de la GPU solo quedan el valor absoluto (Laplaciano) y el paso a 8 bits.
+Los parámetros de Media, Nitidez, Relieve y Laplaciano cambian la máscara antes de la
+convolución, que siempre corre en la GPU. Construir una máscara en CPU cuesta, como mucho, 441
+operaciones, sin importar el tamaño de la imagen.
 
-### 1.2 Ejemplo de cálculo
+## 3. Descripción de cada filtro
 
-Los ejemplos siguientes usan un solo canal y el mismo vecindario de 3×3, con el píxel central
-en 130:
+**Media.** Cada píxel se reemplaza por el promedio de su vecindario de k×k. Un k mayor da un
+desenfoque más fuerte, pero cada hilo hace k² multiplicaciones, así que el tiempo de kernel crece
+con k².
+
+**Nitidez.** Resta a cada píxel una parte de sus vecinos, lo que acentúa los contornos. La máscara
+usada es `identidad + intensidad · (nitidez − identidad)`. Con intensidad 0 la foto no cambia; con
+valores mayores que 1 el efecto se exagera. La máscara suma 1 para cualquier intensidad, así que
+las zonas uniformes conservan su color.
+
+**Laplaciano.** Marca los cambios bruscos de brillo. Antes se aplica un suavizado gaussiano 5×5
+(coeficientes binomiales 1-4-6-4-1, normalizados entre 256), para que el ruido del sensor y los
+artefactos de compresión JPEG no se vean como bordes. La intensidad multiplica los coeficientes del
+Laplaciano. Luego la CPU toma el valor absoluto y pasa a 8 bits. Por eso la salida es gris.
+
+**Relieve.** Usa una máscara que suma 1 y cuyo resultado es `identidad + intensidad · (relieve −
+identidad)`. Un píxel con vecinos más claros abajo a la derecha se aclara, y uno con vecinos más
+claros arriba a la izquierda se oscurece: el efecto parece un grabado.
+
+**UPS.** Convierte la foto a gris y usa el brillo de cada píxel para elegir un color de fondo dentro
+de un degradado del azul `#013871` (zonas oscuras) al amarillo `#FFC72C` (zonas claras). Encima
+dibuja los bordes de Sobel con el color contrario al fondo, con una fuerza de 0,4. Los bordes se
+calculan en la GPU y no salen de ella antes del color final.
+
+**Cromática.** Desplaza el canal rojo y el canal azul en sentidos opuestos, y deja el verde en su
+sitio. Por eso en los bordes aparecen franjas de color que no estaban en la foto original. Las
+variantes son:
+
+| `variante` | Rojo | Verde | Azul |
+|---|---|---|---|
+| horizontal | 6 px a la derecha | sin mover | 6 px a la izquierda |
+| vertical | 6 px hacia abajo | sin mover | 6 px hacia arriba |
+| extremo | 14 px a la derecha | sin mover | 14 px a la izquierda |
+
+Los desplazamientos se recortan en el borde de la imagen: un píxel que pide un vecino fuera de la
+foto toma el del borde más cercano.
+
+## 4. Ejemplos de cálculo
+
+Los ejemplos usan un solo canal y el mismo vecindario de 3×3, con el píxel central en 130:
 
 ```
 100 100 100
@@ -71,111 +84,46 @@ en 130:
 100 140 160
 ```
 
-La convolución multiplica cada vecino por el coeficiente de la máscara que le corresponde y
-suma los productos.
-
-**Media.** Con `nivel = bajo` (k = 3) cada coeficiente vale 1/9:
+**Media con `nivel = bajo` (k = 3).** Cada coeficiente vale 1/9. La suma de los nueve valores es
+1070:
 
 (100·5 + 130 + 140 + 140 + 160) / 9 = 1070 / 9 = 118,9 → **119**
 
-`medio` y `fuerte` promedian 81 y 441 vecinos (máscaras de 9×9 y 21×21). El desenfoque
-aumenta y también el costo: cada hilo realiza k² multiplicaciones, por lo que el tiempo de
-kernel crece aproximadamente con k² (en la MX230, 6 ms, 51 ms y 250 ms para una imagen de
-1920×1280).
+**Nitidez.** Los cuatro vecinos en cruz suman 480 (100 + 100 + 140 + 140). La máscara aplicada
+pondera el centro con `1 + 4·i` y cada vecino en cruz con `−i`:
 
-**Nitidez.** La máscara aplicada es `identidad + i·(nitidez − identidad)`:
-
-```
-identidad          nitidez            nitidez − identidad
-0  0  0            0 -1  0            0 -1  0
-0  1  0           -1  5 -1           -1  4 -1
-0  0  0            0 -1  0            0 -1  0
-```
-
-| i | Máscara aplicada | Cálculo | Resultado |
-|---|---|---|---|
-| 0 | `0 0 0 / 0 1 0 / 0 0 0` | 1·130 | 130 |
-| 0,5 | `0 -0.5 0 / -0.5 3 -0.5 / 0 -0.5 0` | 3·130 − 0,5·480 | 150 |
-| 1 | `0 -1 0 / -1 5 -1 / 0 -1 0` | 5·130 − 480 | 170 |
-| 2 | `0 -2 0 / -2 9 -2 / 0 -2 0` | 9·130 − 2·480 | 210 |
-
-480 es la suma de los cuatro vecinos en cruz (100 + 100 + 140 + 140). La máscara suma 1 con
-cualquier `i`, de modo que una zona uniforme no cambia; solo se amplifica la diferencia entre
-el píxel y sus vecinos.
-
-**Relieve.** Misma fórmula con la máscara de relieve:
-
-```
-relieve            relieve − identidad
--2 -1  0           -2 -1  0
--1  1  1           -1  0  1
- 0  1  2            0  1  2
-```
-
-Aplicada al vecindario, `relieve − identidad` da
-−2·100 − 1·100 − 1·100 + 1·140 + 1·140 + 2·160 = 200, y el resultado es `130 + i·200`:
-
-| i | Máscara aplicada | Resultado |
+| Intensidad | Cálculo | Resultado |
 |---|---|---|
-| 0 | identidad | 130 |
-| 0,5 | `-1 -0.5 0 / -0.5 1 0.5 / 0 0.5 1` | 230 |
-| 1 | `-2 -1 0 / -1 1 1 / 0 1 2` | 330 → 255 tras el recorte |
-| 2 | `-4 -2 0 / -2 1 2 / 0 2 4` | 530 → 255 tras el recorte |
+| 0 | 1·130 | 130 |
+| 0,5 | 3·130 − 0,5·480 | 150 |
+| 1 | 5·130 − 1·480 | 170 |
+| 2 | 9·130 − 2·480 | 210 |
 
-El coeficiente central vale 1 para cualquier `i`, por eso se conserva el color de las zonas
-uniformes. Un píxel con vecinos más claros abajo a la derecha se aclara y uno con vecinos más
-claros arriba a la izquierda se oscurece, lo que produce el efecto de grabado.
+**Relieve.** Con la misma idea, `relieve − identidad` aplicado al vecindario da
+−2·100 − 1·100 − 1·100 + 1·140 + 1·140 + 2·160 = 200. El resultado es `130 + intensidad · 200`:
 
-**Laplaciano.** La intensidad multiplica los coeficientes. Con `intensidad = 6` (y sin el
-gaussiano previo, para simplificar):
+| Intensidad | Resultado |
+|---|---|
+| 0 | 130 |
+| 0,5 | 230 |
+| 1 | 330, recortado a 255 |
+| 2 | 530, recortado a 255 |
 
-```
-laplaciano         × 6
-0  1  0            0   6   0
-1 -4  1            6 -24   6
-0  1  0            0   6   0
-```
+**Laplaciano.** Con intensidad 6, sin el gaussiano previo para simplificar, los coeficientes son
+`0 6 0 / 6 −24 6 / 0 6 0`. El resultado de la GPU es 6·480 − 24·130 = −240, y la CPU toma el valor
+absoluto: **240**. Multiplicar los coeficientes por la intensidad da el mismo resultado que
+multiplicar después la respuesta por la intensidad, porque el valor absoluto de `c · x` es
+`c · |x|` cuando c es positivo.
 
-La GPU obtiene 6·480 − 24·130 = −240 y la CPU solo calcula el valor absoluto: **240**. Como
-|c·L| = c·|L| para c > 0, el resultado es el mismo que multiplicar |−40| por 6 después de la
-convolución, pero el factor se aplica en la GPU. El mínimo del rango es 3 porque con valores
-menores los bordes salen casi negros.
+**Cromática.** Cada píxel de salida toma su rojo del píxel desplazado 6 posiciones a la derecha
+(variante horizontal) y su azul del desplazado 6 posiciones a la izquierda. Para ver el mecanismo
+con el vecindario anterior, supóngase un desplazamiento de 1 px (no es el valor del filtro): el
+rojo del píxel central (130) pasa a ser el del vecino de la derecha (140), y el verde no cambia.
+No hay sumas ni multiplicaciones: el kernel solo copia un valor de otra posición.
 
-### 1.3 Cromática: máscara de desplazamiento
+## 5. Cómo se implementan
 
-Cromática no promedia ni resta vecinos: cada canal usa una máscara con un solo coeficiente
-en 1 y el resto en 0 (una máscara de desplazamiento, o delta desplazada), que simplemente
-copia el valor de un vecino descentrado. Con este vecindario de un solo canal:
-
-```
-10 20 30
-40 50 60
-70 80 90
-```
-
-la máscara "copiar el vecino de la derecha" da 50·0 + 60·1 + (el resto)·0 = **60**: el
-píxel central toma el valor que tenía su vecino, como si la imagen se hubiera corrido un
-paso hacia la izquierda.
-
-```
-máscara "copiar el vecino de la derecha" (desplazar 1 px)
-0 0 0
-0 0 1
-0 0 0
-```
-
-El filtro aplica una máscara así, con el 1 en una posición distinta, a cada canal:
-
-| `variante` | Rojo | Verde | Azul |
-|---|---|---|---|
-| horizontal | +6 px en X | sin desplazar (máscara identidad) | −6 px en X |
-| vertical | +6 px en Y | sin desplazar | −6 px en Y |
-| extremo | +14 px en X | sin desplazar | −14 px en X |
-
-Como el rojo se lee de un lado y el azul del otro, en los bordes de la imagen quedan franjas
-de color que no estaban en la foto original: el efecto de aberración cromática o "glitch".
-El verde queda fijo para servir de referencia de dónde estaba cada borde. Fuera de ese
-desplazamiento no hay multiplicaciones que acumular, así que no hace falta la memoria
-constante `mascara` de las demás convoluciones (sección 4 de
-[ejecucion.md](ejecucion.md#4-memoria)): el kernel `cromatica` recibe `variante` como un
-entero y decide el desplazamiento con un `if`, igual que `sobel` decide su dirección.
+Cada paso de un filtro se asigna en la clase `Pasos` de `filtros.py`. Ahí se elige si el paso
+corre en CPU (Pillow y NumPy, en `utils/imagen.py`) o en GPU (los kernels de `gpu/kernels.py`).
+Cambiar esa asignación no toca los filtros ni la API. Los pasos que hoy corren en CPU son la
+conversión a gris, el valor absoluto, el paso a 8 bits y la construcción de las máscaras.

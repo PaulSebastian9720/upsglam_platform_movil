@@ -1,87 +1,106 @@
 # Servicio de filtros en GPU
 
-## 1. Propósito y alcance
+El servicio de filtros aplica a las fotos de UPSGlam seis filtros de imagen ejecutados en la
+GPU. Está escrito en Python con FastAPI y PyCUDA, y expone una API REST.
 
-El servicio de filtros aplica a las fotografías de UPSGlam seis filtros de procesamiento de
-imagen ejecutados en GPU. Está escrito en Python con FastAPI y PyCUDA, y expone una interfaz
-REST que consume exclusivamente el backend Java (Spring WebFlux). La aplicación móvil no se
-comunica con este servicio.
+El código está en [`upsglam_gpu_service/`](../../upsglam_gpu_service/) y su guía de uso en
+[su README](../../upsglam_gpu_service/README.md).
 
-El código fuente se encuentra en [`upsglam_gpu_service/`](../../upsglam_gpu_service/).
+## Qué hace dentro de UPSGlam
 
-Ante una contradicción entre fuentes, el orden de prioridad es el siguiente:
+El backend Java es el único cliente del servicio. Lo llama por HTTP con la dirección que
+indica `GPU_URL` (ver [configuración](configuracion.md)); en Docker Compose esa dirección es
+`http://gpu:8000`, dentro de la red interna. La aplicación móvil no habla con el servicio: envía
+la foto al backend, que la reenvía aquí, y guarda el resultado en Supabase Storage (ver
+[arquitectura](../arquitectura.md) y [API del backend](../api.md)).
 
-1. El enunciado del proyecto y su rúbrica.
-2. Esta documentación.
-3. La práctica 03 (`Portfolio_Parallel_Computing/03_Aplicacion_computo_paralelo_badado_docker_pycuda`),
-   que sirve de referencia, pero no es un estándar obligatorio.
+```mermaid
+sequenceDiagram
+    participant B as Backend Java
+    participant A as API FastAPI
+    participant C as Cola (1 hilo)
+    participant G as Motor GPU
+    B->>A: POST /api/procesar (foto + filtro)
+    A->>C: validar y encolar
+    C->>G: decodificar, aplicar kernels, codificar JPEG
+    G-->>C: imagen y métricas
+    C-->>A: resultado guardado con su id
+    A-->>B: JSON con id, métricas y url_resultado
+    B->>A: GET /api/resultados/{id}
+    A-->>B: imagen JPEG
+```
 
-## 2. Entorno de ejecución
+## Los seis filtros
 
-| GPU | Memoria | Capacidad de cómputo |
+| Filtro | Qué hace | Parámetro |
 |---|---|---|
-| GeForce MX230 | 4 GB | 6.1 |
-| GeForce RTX 5050 Laptop | 8 GB | 12.0 |
+| Media | Desenfoque por promedio de vecinos | `nivel`: bajo, medio, fuerte |
+| Nitidez | Realza los contornos | `intensidad` de 0 a 2 |
+| Laplaciano | Dibuja los bordes en gris | `intensidad` de 3 a 10 |
+| Relieve | Efecto de grabado | `intensidad` de 0 a 2 |
+| UPS | Convierte la foto en un degradado azul y amarillo con bordes | Ninguno |
+| Cromática | Separa rojo y azul para simular aberración cromática | `variante`: horizontal, vertical, extremo |
 
-Los kernels se compilan en tiempo de ejecución con NVRTC 12.9 (paquete
-`nvidia-cuda-nvrtc-cu12`) y se cargan con `pycuda.driver.module_from_buffer`. No se emplea
-`SourceModule`, porque requiere `nvcc` y la versión instalada en el sistema (CUDA 13) ya no
-genera código para la arquitectura Pascal. Con NVRTC el mismo código funciona en ambos
-equipos, dentro y fuera de Docker.
+El detalle de cada uno está en [filtros.md](servicio-gpu/filtros.md).
 
-## 3. Arquitectura
+## Cómo encaja con el backend
+
+Una solicitud pasa por cuatro etapas:
+
+1. La API valida la imagen (formato, tamaño y dimensiones) y los parámetros.
+2. La solicitud ocupa un lugar en la cola. Solo se procesa una a la vez en la GPU, y si la
+   cola está llena se responde 429.
+3. El motor copia la imagen a la GPU, lanza uno o varios kernels, y devuelve la imagen a la CPU.
+4. La imagen se guarda como JPEG con un `id`. El backend lee el JSON de la respuesta y pide la
+   imagen con `GET /api/resultados/{id}`. Los resultados se borran a los pocos minutos.
+
+Los códigos de error, con su estado HTTP, están en [api.md](servicio-gpu/api.md#3-errores).
+
+## Entorno de ejecución
+
+| Equipo | GPU | Capacidad de cómputo |
+|---|---|---|
+| Equipo de desarrollo | GeForce MX230 | 6.1 (Pascal) |
+| Equipo de demostración | GeForce RTX 5050 Laptop | 12.0 (Blackwell) |
+
+La imagen Docker usa CUDA 12.9. El detalle de la compilación de kernels y de la memoria de la GPU
+está en [ejecucion.md](servicio-gpu/ejecucion.md).
+
+## Mapa de la documentación
+
+| Documento | Contenido |
+|---|---|
+| [filtros.md](servicio-gpu/filtros.md) | Los seis filtros, sus parámetros y un ejemplo de cálculo |
+| [ejecucion.md](servicio-gpu/ejecucion.md) | Kernels, compilación con NVRTC, memoria, cola y métricas |
+| [api.md](servicio-gpu/api.md) | Rutas, campos, respuestas, errores y límites |
+| [validacion.md](servicio-gpu/validacion.md) | Pruebas, cómo levantar el servicio con Docker o en local |
+
+## Mapa del código
 
 ```
 upsglam_gpu_service/
   src/
-    main.py               Aplicación FastAPI, rutas y traducción de errores a HTTP
-    config.py             Parámetros configurables por variable de entorno
-    modelos.py            Estructuras de datos y respuestas de la API
-    errores.py            ErrorServicio, con código de texto y sin estado HTTP
-    filtros.py            Definición de los filtros y clase Pasos
+    main.py               Aplicación FastAPI: rutas y traducción de errores a HTTP
+    config.py             Límites y ajustes, cada uno con variable de entorno
+    filtros.py            Máscaras, parámetros de cada filtro y la clase Pasos
+    modelos.py            Estructuras internas y modelos de respuesta
+    errores.py            ErrorServicio: código de texto, sin HTTP
     servicios/
-      procesamiento.py    Validación, cola de la GPU, resultados temporales
+      procesamiento.py    Validación, cola de la GPU y archivos de resultado
     gpu/
-      kernels.py          Código CUDA de los kernels, como texto
-      compilador.py       Compilación de los kernels a PTX con NVRTC
       motor.py            Contexto CUDA, memoria, lanzamientos y medición
+      kernels.py          Código CUDA de los kernels, como texto
+      compilador.py       Compilación de los kernels con NVRTC
     utils/
-      imagen.py           Normalización a RGB, gris, valor absoluto, 8 bits, JPEG
+      imagen.py           Conversión a RGB y gris, valor absoluto, 8 bits y JPEG
   pruebas/
-    validacion.py         Validación de kernels y filtros contra NumPy
+    validacion.py         Kernels y filtros contra una referencia en NumPy
     prueba_api.py         Prueba de la API con el servicio en ejecución
+  consulta_gpu.py         Muestra las características de la GPU y prueba un kernel
+  Dockerfile              Imagen del servicio
+  pyproject.toml          Dependencias y versión de Python (3.12)
 ```
 
-El servicio se organiza en capas con dependencias en un solo sentido:
-
-- `main.py` define las rutas: recibe la petición, llama al servicio y arma la respuesta.
-  No accede a la GPU ni contiene reglas del negocio.
-- Los servicios validan, encolan, aplican el filtro y administran archivos. No manejan
-  nada de HTTP: ni peticiones, ni respuestas, ni códigos de estado.
-- El módulo `gpu/` ejecuta kernels y no conoce los filtros ni HTTP.
-- Las estructuras de datos se agrupan en `modelos.py`, sin un archivo por modelo.
-
-### 3.1 Reparto entre CPU y GPU
-
-Todas las convoluciones y transformaciones de píxeles que definen un filtro se ejecutan en
-GPU. La CPU se limita a preparar la entrada y entregar la salida:
-
-- Pillow abre la imagen y la convierte a RGB o a escala de grises.
-- NumPy calcula el valor absoluto, redondea, recorta al intervalo 0–255 y convierte a 8 bits.
-
-Cada paso de un filtro cumple el mismo contrato: recibe un arreglo de NumPy y sus parámetros,
-devuelve otro arreglo y registra sus mediciones en un objeto `Medidas`. La clase `Pasos` de
-`src/filtros.py` es el único lugar donde se asigna a cada paso su implementación. Para
-trasladar un paso entre CPU y GPU basta con modificar esa asignación; los filtros, los
-servicios y la API no cambian.
-
-## 4. Documentación por tema
-
-El resto de la documentación del servicio se divide en los documentos siguientes.
-
-| Documento | Contenido |
-|---|---|
-| [filtros.md](servicio-gpu/filtros.md) | Los seis filtros, dónde actúa cada parámetro y ejemplo de cálculo |
-| [ejecucion.md](servicio-gpu/ejecucion.md) | Kernels, configuración de lanzamiento, bordes, memoria, concurrencia y métricas por solicitud |
-| [api.md](servicio-gpu/api.md) | Interfaz REST, límites y errores |
-| [validacion.md](servicio-gpu/validacion.md) | Validación y normas para modificar el servicio |
+Las capas tienen una dependencia en un solo sentido: `main.py` llama a `servicios/`, y
+`servicios/` llama a `gpu/` y a `filtros.py`. Ninguna capa interna conoce HTTP. El
+directorio `history/` guarda versiones anteriores del `Dockerfile`; no se usa para construir.

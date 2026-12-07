@@ -212,4 +212,4 @@ Las normas de diseño y desarrollo de la aplicación están en
 [docs/frontend/reglas/](../docs/frontend/reglas/README.md): tema, estructura, componentes,
 menú inferior, alertas, formularios, sesión y token, datos y caché, imágenes, iconos y
 cámara. El contrato con el servidor está en
-[upsglam_backend/docs/api.md](../upsglam_backend/docs/api.md).
+[docs/backend/api.md](../docs/backend/api.md).
