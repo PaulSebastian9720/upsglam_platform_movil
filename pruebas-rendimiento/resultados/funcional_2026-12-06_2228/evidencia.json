@@ -1,0 +1,222 @@
+[
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[media]",
+    "prueba": "Filtro media, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id cb21f011aafe4d92af279d9e3ac9f2d3: convolucion_rgb bloque=[16, 16] grid=[75, 57] hilos=1094400 0.399455994367599 ms; registro: 2026-12-07 03:25:19,941 INFO servicio: cb21f011aafe4d92af279d9e3ac9f2d3 media {'nivel': 'medio'} 1200x900 kernel=0.399 ms total=125.4 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:23",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[nitidez]",
+    "prueba": "Filtro nitidez, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id a3167a85bb0b469f81352400a5ddfbf8: convolucion_rgb bloque=[16, 16] grid=[75, 57] hilos=1094400 2.19846391677856 ms; registro: 2026-12-07 03:25:24,084 INFO servicio: a3167a85bb0b469f81352400a5ddfbf8 nitidez {'intensidad': 1.0} 1200x900 kernel=2.198 ms total=51.6 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:29",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[laplaciano]",
+    "prueba": "Filtro laplaciano, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id 32dd6d93db584551bd9c711035494b03: convolucion_gris bloque=[16, 16] grid=[75, 57] hilos=1094400 0.169855996966362 ms, convolucion_gris bloque=[16, 16] grid=[75, 57] hilos=1094400 0.056768000125885 ms; registro: 2026-12-07 03:25:29,672 INFO servicio: 32dd6d93db584551bd9c711035494b03 laplaciano {'intensidad': 6.0} 1200x900 kernel=0.227 ms total=32.8 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:32",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[relieve]",
+    "prueba": "Filtro relieve, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id ccbf4b69e0f44157847362dc7a8916d0: convolucion_rgb bloque=[16, 16] grid=[75, 57] hilos=1094400 2.14195203781128 ms; registro: 2026-12-07 03:25:33,382 INFO servicio: ccbf4b69e0f44157847362dc7a8916d0 relieve {'intensidad': 1.0} 1200x900 kernel=2.142 ms total=51.7 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:36",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[cromatica]",
+    "prueba": "Filtro cromatica, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id 13f5484ed82c4464b00d516db1ee61d9: cromatica bloque=[16, 16] grid=[75, 57] hilos=1094400 1.09814405441284 ms; registro: 2026-12-07 03:25:36,887 INFO servicio: 13f5484ed82c4464b00d516db1ee61d9 cromatica {'variante': 'horizontal'} 1200x900 kernel=1.098 ms total=51.0 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:40",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_filtro_uso_de_gpu_historial_y_metricas[ups]",
+    "prueba": "Filtro ups, uso real de GPU, historial y métricas",
+    "entrada": "foto 1200x900, parámetros por defecto",
+    "pasos": "procesar, descargar, consultar métricas, historial y registro del servicio",
+    "esperado": "201, JPEG 1200x900, kernels propios registrados con el mismo id, solo visible para su dueño",
+    "obtenido": "201, JPEG (1200, 900), id ca5d11f271d54e70adfe739af6478187: sobel bloque=[16, 16] grid=[75, 57] hilos=1094400 1.68489599227905 ms, colorear_ups bloque=[16, 16] grid=[75, 57] hilos=1094400 0.0746240019798279 ms; registro: 2026-12-07 03:25:41,261 INFO servicio: ca5d11f271d54e70adfe739af6478187 ups {} 1200x900 kernel=1.760 ms total=40.2 ms; otro usuario: 404",
+    "fecha": "2026-12-06T22:25:44",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_flujo_completo_por_api",
+    "prueba": "Flujo completo (por API; desde la APK es manual)",
+    "entrada": "foto 500x375, filtro ups",
+    "pasos": "iniciar sesión, procesar, publicar, consultar el feed con otra cuenta",
+    "esperado": "201 y la publicación aparece en el feed",
+    "obtenido": "201, en el feed: True",
+    "fecha": "2026-12-06T22:25:47",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_aislamiento_con_solicitudes_simultaneas",
+    "prueba": "Aislamiento",
+    "entrada": "dos cuentas, dos fotos distintas, media",
+    "pasos": "10 rondas de dos solicitudes simultáneas; comparar hash y acceso cruzado",
+    "esperado": "20 resultados propios y 0 accesos cruzados",
+    "obtenido": "20 resultados propios, 0 accesos cruzados",
+    "fecha": "2026-12-06T22:26:29",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[archivo que no es imagen]",
+    "prueba": "Entradas inválidas",
+    "entrada": "archivo que no es imagen",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "415 formato_no_admitido; después 201",
+    "obtenido": "415 formato_no_admitido «La imagen debe ser JPG, PNG o WEBP»; después 201",
+    "fecha": "2026-12-06T22:26:30",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[archivo de 26 MB]",
+    "prueba": "Entradas inválidas",
+    "entrada": "archivo de 26 MB",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "413 archivo_muy_grande; después 201",
+    "obtenido": "413 archivo_muy_grande «El archivo supera el tamaño permitido»; después 201",
+    "fecha": "2026-12-06T22:26:32",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[imagen 9000x6750]",
+    "prueba": "Entradas inválidas",
+    "entrada": "imagen 9000x6750",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "413 pixeles_excedidos; después 201",
+    "obtenido": "413 pixeles_excedidos «La imagen supera los límites del servicio de filtros»; después 201",
+    "fecha": "2026-12-06T22:26:38",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[imagen 12001x64]",
+    "prueba": "Entradas inválidas",
+    "entrada": "imagen 12001x64",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "413 lado_excedido; después 201",
+    "obtenido": "413 lado_excedido «La imagen supera los límites del servicio de filtros»; después 201",
+    "fecha": "2026-12-06T22:26:40",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[imagen 84x63]",
+    "prueba": "Entradas inválidas",
+    "entrada": "imagen 84x63",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "422 imagen_muy_pequena; después 201",
+    "obtenido": "422 imagen_muy_pequena «La imagen es demasiado pequeña»; después 201",
+    "fecha": "2026-12-06T22:26:42",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[filtro desconocido]",
+    "prueba": "Entradas inválidas",
+    "entrada": "filtro desconocido",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "422 parametro_invalido; después 201",
+    "obtenido": "422 parametro_invalido «El filtro no existe»; después 201",
+    "fecha": "2026-12-06T22:26:43",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[nivel no permitido]",
+    "prueba": "Entradas inválidas",
+    "entrada": "nivel no permitido",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "422 parametro_invalido; después 201",
+    "obtenido": "422 parametro_invalido ««nivel» admite bajo, medio, fuerte»; después 201",
+    "fecha": "2026-12-06T22:26:45",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[intensidad fuera de rango]",
+    "prueba": "Entradas inválidas",
+    "entrada": "intensidad fuera de rango",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "422 parametro_invalido; después 201",
+    "obtenido": "422 parametro_invalido ««intensidad» debe estar entre 0 y 2»; después 201",
+    "fecha": "2026-12-06T22:26:46",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_entrada_invalida_y_continuidad[sin filtro]",
+    "prueba": "Entradas inválidas",
+    "entrada": "sin filtro",
+    "pasos": "enviar y después enviar una solicitud válida",
+    "esperado": "400 cuerpo_invalido; después 201",
+    "obtenido": "400 cuerpo_invalido «Falta la parte «filtro»»; después 201",
+    "fecha": "2026-12-06T22:26:47",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_solicitud_grande",
+    "prueba": "Imagen representativa grande",
+    "entrada": "6000x4500 (27 Mpx), media",
+    "pasos": "una solicitud",
+    "esperado": "201 (o error de memoria) y el servicio sigue activo",
+    "obtenido": "201 lista; gpu en /api/salud: ok",
+    "fecha": "2026-12-06T22:26:54",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_permisos_sobre_publicaciones_e_imagenes",
+    "prueba": "Permisos",
+    "entrada": "cuenta B contra la publicación, el procesamiento y el original de A",
+    "pasos": "editar, borrar, leer, sobrescribir y eliminar con el token de B",
+    "esperado": "403/404 o rechazo de Storage; el original de A no cambia; privada: 404",
+    "obtenido": "editar 403, borrar 403, borrar procesamiento 404, Storage leer 400, sobrescribir 400, eliminar 400; original intacto: True; privada 404",
+    "fecha": "2026-12-06T22:26:59",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_likes_y_comentarios_en_tiempo_real_entre_dos_sesiones",
+    "prueba": "Likes y comentarios en tiempo real",
+    "entrada": "sesión de A escuchando; B actúa",
+    "pasos": "me gusta, comentar y borrar el comentario",
+    "esperado": "A recibe me_gusta, comentario_nuevo y comentario_eliminado sin recargar",
+    "obtenido": "me_gusta=1, comentario_nuevo=True, comentario_eliminado=True, en 0.7 s",
+    "fecha": "2026-12-06T22:27:02",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_recuperacion_tras_detener_la_gpu",
+    "prueba": "Recuperación",
+    "entrada": "foto 500x375",
+    "pasos": "detener el contenedor gpu, enviar, iniciarlo y enviar",
+    "esperado": "503 registrado como fallo sin métricas inventadas; después 201",
+    "obtenido": "503 gpu_no_disponible, estado fallo, msKernel None; después 201",
+    "fecha": "2026-12-06T22:27:14",
+    "resultado": "passed"
+  },
+  {
+    "nodo": "funcional/test_funcional.py::test_sin_gpu_no_se_sustituye_por_cpu",
+    "prueba": "Falta de GPU",
+    "entrada": "contenedor gpu sin tarjeta visible (CUDA_VISIBLE_DEVICES vacío)",
+    "pasos": "enviar una foto a la API del backend y consultar historial, métricas y salud",
+    "esperado": "503 gpu_no_disponible, fallo sin métricas, sin resultado calculado en CPU",
+    "obtenido": "503 gpu_no_disponible, estado fallo, resultado None, msKernel None, salud gpu: no_disponible",
+    "fecha": "2026-12-06T22:27:28",
+    "resultado": "passed"
+  }
+]

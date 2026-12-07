@@ -1,0 +1,4 @@
+MAX_COLA,DB_POOL_MAX,usuarios,ventana_s,solicitudes,exitos,rechazos_429,otros_errores,exitos_por_s,mediana_ms,p95_ms
+4,5,4,41.1,101,101,0,0,2.46,1480,2415
+4,5,8,41.2,212,212,0,0,5.15,1445,1946
+4,5,16,42.1,317,317,0,0,7.53,1982,2689
