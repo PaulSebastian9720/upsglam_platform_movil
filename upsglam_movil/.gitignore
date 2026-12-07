@@ -52,3 +52,4 @@ app.*.map.json
 # Variables de --dart-define-from-file: nunca a git.
 .env
 .env.*
+!.env.example
