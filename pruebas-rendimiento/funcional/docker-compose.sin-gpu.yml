@@ -1,0 +1,6 @@
+# Se suma a infra/docker-compose.yml solo durante la prueba "sin GPU": el servicio gpu arranca
+# sin ver la tarjeta y el backend sigue apuntando al mismo nombre (gpu:8000).
+services:
+  gpu:
+    environment:
+      CUDA_VISIBLE_DEVICES: ""

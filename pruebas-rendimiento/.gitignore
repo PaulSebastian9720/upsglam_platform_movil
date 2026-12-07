@@ -1,0 +1,10 @@
+# Contraseñas y tokens de las cuentas de prueba
+datos/cuentas.json
+datos/tokens.json
+
+# Salidas pesadas o generadas: se regeneran con lanzar.py
+resultados/**/puntos.csv
+resultados/**/*.log
+__pycache__/
+graficas/
+graficas.R
