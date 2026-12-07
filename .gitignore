@@ -2,3 +2,6 @@
 .env
 .env.*
 !.env.example
+
+# Informe en LaTeX: se trabaja aparte del repositorio.
+Informe_LaTeX/
