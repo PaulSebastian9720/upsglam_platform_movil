@@ -1,0 +1,19 @@
+instante,gpu_uso_pct,gpu_memoria_mib,cpu_equipo_pct,cola_pendientes,cola_rechazadas,ms_supabase,ms_sitio_ajeno,ms_salud_backend,contenedores
+2026-12-06T23:33:55,0,1225,26,0,4,431,423,314,upsglam-gpu-1 cpu=10.58% mem=424.3MiB / 7.414GiB; upsglam-backend-1 cpu=0.94% mem=694.2MiB / 7.414GiB
+2026-12-06T23:34:05,1,1298,20,0,4,559,391,360,upsglam-gpu-1 cpu=0.24% mem=424.2MiB / 7.414GiB; upsglam-backend-1 cpu=0.80% mem=693.1MiB / 7.414GiB
+2026-12-06T23:34:15,0,1228,4,0,4,448,489,354,upsglam-gpu-1 cpu=9.79% mem=424.2MiB / 7.414GiB; upsglam-backend-1 cpu=0.67% mem=693.8MiB / 7.414GiB
+2026-12-06T23:34:25,1,1238,15,0,4,559,371,329,upsglam-gpu-1 cpu=3.34% mem=423.8MiB / 7.414GiB; upsglam-backend-1 cpu=0.48% mem=693.9MiB / 7.414GiB
+2026-12-06T23:34:35,6,1211,18,0,4,528,463,370,upsglam-gpu-1 cpu=0.24% mem=423.5MiB / 7.414GiB; upsglam-backend-1 cpu=1.25% mem=694MiB / 7.414GiB
+2026-12-06T23:34:45,2,1214,12,0,4,380,386,332,upsglam-gpu-1 cpu=0.24% mem=424.3MiB / 7.414GiB; upsglam-backend-1 cpu=1.79% mem=693.8MiB / 7.414GiB
+2026-12-06T23:34:54,2,1303,20,0,4,418,363,329,upsglam-gpu-1 cpu=0.24% mem=424.2MiB / 7.414GiB; upsglam-backend-1 cpu=1.18% mem=693.7MiB / 7.414GiB
+2026-12-06T23:35:04,1,1226,19,0,4,571,513,357,upsglam-gpu-1 cpu=6.12% mem=423.8MiB / 7.414GiB; upsglam-backend-1 cpu=0.87% mem=694MiB / 7.414GiB
+2026-12-06T23:35:14,5,1221,12,0,4,539,377,305,upsglam-gpu-1 cpu=3.75% mem=424MiB / 7.414GiB; upsglam-backend-1 cpu=0.62% mem=694.2MiB / 7.414GiB
+2026-12-06T23:35:24,7,1232,10,0,4,1394,392,365,upsglam-gpu-1 cpu=0.23% mem=423.8MiB / 7.414GiB; upsglam-backend-1 cpu=1.45% mem=693.7MiB / 7.414GiB
+2026-12-06T23:35:35,28,1230,9,0,4,1452,387,318,upsglam-gpu-1 cpu=3.93% mem=424.3MiB / 7.414GiB; upsglam-backend-1 cpu=1.51% mem=693.6MiB / 7.414GiB
+2026-12-06T23:35:46,10,1238,9,0,4,449,459,365,upsglam-gpu-1 cpu=3.42% mem=423.7MiB / 7.414GiB; upsglam-backend-1 cpu=1.35% mem=694MiB / 7.414GiB
+2026-12-06T23:35:56,1,1211,12,0,4,393,453,330,upsglam-gpu-1 cpu=0.26% mem=423.2MiB / 7.414GiB; upsglam-backend-1 cpu=1.25% mem=693.7MiB / 7.414GiB
+2026-12-06T23:36:05,2,1224,13,0,4,457,405,325,upsglam-gpu-1 cpu=0.24% mem=423MiB / 7.414GiB; upsglam-backend-1 cpu=1.08% mem=694MiB / 7.414GiB
+2026-12-06T23:36:15,1,1228,26,0,4,437,459,331,upsglam-gpu-1 cpu=4.98% mem=422.8MiB / 7.414GiB; upsglam-backend-1 cpu=1.21% mem=694.1MiB / 7.414GiB
+2026-12-06T23:36:24,25,1223,36,0,4,418,383,333,upsglam-gpu-1 cpu=0.96% mem=423.3MiB / 7.414GiB; upsglam-backend-1 cpu=2.79% mem=694MiB / 7.414GiB
+2026-12-06T23:36:35,2,1219,28,0,4,408,522,367,upsglam-gpu-1 cpu=0.29% mem=423.2MiB / 7.414GiB; upsglam-backend-1 cpu=1.28% mem=694.3MiB / 7.414GiB
+2026-12-06T23:36:45,4,1222,20,0,4,386,574,384,upsglam-gpu-1 cpu=0.24% mem=423.2MiB / 7.414GiB; upsglam-backend-1 cpu=0.83% mem=693.8MiB / 7.414GiB

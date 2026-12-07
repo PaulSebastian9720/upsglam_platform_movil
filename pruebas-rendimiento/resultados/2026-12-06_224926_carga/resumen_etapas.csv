@@ -1,0 +1,4 @@
+etapa,ventana_s,solicitudes,exitos,rechazos_429,errores,exitos_por_s,mediana_ms,p95_ms,no_corresponde,ms_kernel,ms_cola_gpu,ms_servicio_gpu,ms_backend,gpu_cruzadas
+carga_1,180,87,87,0,0,0.483,2661,3383,0,5.25,0.1,51.64,1550.31,87/87
+carga_2,180,163,163,0,0,0.906,2812,4146,0,4.12,0.11,50.97,1600.76,163/163
+carga_3,180,168,168,0,0,0.933,5641,14283,0,4.17,0.11,53.2,3573.88,168/168

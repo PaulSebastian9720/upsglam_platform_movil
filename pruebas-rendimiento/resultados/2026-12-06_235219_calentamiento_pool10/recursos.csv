@@ -1,0 +1,7 @@
+instante,gpu_uso_pct,gpu_memoria_mib,cpu_equipo_pct,cola_pendientes,cola_rechazadas,ms_supabase,ms_sitio_ajeno,ms_salud_backend,contenedores
+2026-12-06T23:52:27,0,1162,8,0,4,473,389,333,upsglam-backend-1 cpu=8.82% mem=389.2MiB / 7.414GiB; upsglam-gpu-1 cpu=0.25% mem=414.7MiB / 7.414GiB
+2026-12-06T23:52:37,0,1158,3,0,4,376,399,297,upsglam-backend-1 cpu=5.27% mem=404MiB / 7.414GiB; upsglam-gpu-1 cpu=0.25% mem=414.1MiB / 7.414GiB
+2026-12-06T23:52:46,0,1158,9,0,4,420,424,299,upsglam-backend-1 cpu=2.62% mem=408MiB / 7.414GiB; upsglam-gpu-1 cpu=0.25% mem=414.5MiB / 7.414GiB
+2026-12-06T23:52:55,0,1159,9,0,4,418,335,311,upsglam-backend-1 cpu=8.54% mem=411.6MiB / 7.414GiB; upsglam-gpu-1 cpu=6.16% mem=414.9MiB / 7.414GiB
+2026-12-06T23:53:05,0,1159,12,0,4,607,393,314,upsglam-backend-1 cpu=5.45% mem=415.4MiB / 7.414GiB; upsglam-gpu-1 cpu=0.26% mem=414.8MiB / 7.414GiB
+2026-12-06T23:53:14,0,1159,4,0,4,401,360,1509,upsglam-backend-1 cpu=2.08% mem=419.2MiB / 7.414GiB; upsglam-gpu-1 cpu=0.24% mem=414.4MiB / 7.414GiB

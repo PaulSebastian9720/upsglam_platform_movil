@@ -1,0 +1,2 @@
+etapa,ventana_s,solicitudes,exitos,rechazos_429,errores,exitos_por_s,mediana_ms,p95_ms,no_corresponde,ms_kernel,ms_cola_gpu,ms_servicio_gpu,ms_backend,gpu_cruzadas
+calentamiento,60,29,29,0,0,0.483,2847,3764,0,5.86,0.11,52.53,1640.5,29/29

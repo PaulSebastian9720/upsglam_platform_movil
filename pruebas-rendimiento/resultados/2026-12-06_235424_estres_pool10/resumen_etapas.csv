@@ -1,0 +1,5 @@
+etapa,ventana_s,solicitudes,exitos,rechazos_429,errores,exitos_por_s,mediana_ms,p95_ms,no_corresponde,ms_kernel,ms_cola_gpu,ms_servicio_gpu,ms_backend,gpu_cruzadas
+estres_1,140,328,328,0,0,2.343,2680,3397,0,3.61,0.11,48.69,1487.32,328/328
+estres_2,140,593,593,0,0,4.236,2990,4089,0,3.85,0.11,51.7,1691.07,593/593
+estres_3,140,585,584,1,0,4.171,5696,7493,0,1.8,0.12,40.58,4002.7,584/584
+estres_4,140,556,551,0,5,3.936,7653,16412,1,2.36,0.11,47.16,5831.92,552/552

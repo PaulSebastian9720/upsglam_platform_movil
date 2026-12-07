@@ -1,0 +1,39 @@
+## Sistema operativo
+Windows-11-10.0.26300-SP0
+
+## CPU
+AMD Ryzen 7 260 w/ Radeon 780M Graphics
+
+## RAM (GB)
+15,3
+
+## GPU, controlador y memoria
+name, driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 5050 Laptop GPU, 621.14, 8151 MiB
+
+## CUDA admitida por el controlador
+| NVIDIA-SMI 621.14                 KMD Version: 621.14        CUDA UMD Version: 13.5     |
+
+## Docker
+cliente 29.9.3, servidor 29.9.3
+
+## Docker Compose
+Docker Compose version v5.7.1
+
+## Python y PyCUDA (contenedor gpu)
+3.12.16 2026.1
+
+## Java (contenedor backend)
+openjdk version "21.0.13.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)
+
+## k6
+k6.EXE v2.4.0 (commit/dd9395906d, go1.26.11, windows/amd64)
+
+## Salud de la GPU, cola y límites
+{"gpu_disponible":true,"error":null,"gpu":{"nombre":"NVIDIA GeForce RTX 5050 Laptop GPU","capacidad":"12.0","memoria_total_mb":8124,"memoria_libre_mb":7060,"driver_cuda":"13.5","pycuda":"2026.1","ms_contexto":230.62569500007157,"ms_compilacion":298.4428139998272,"ms_calentamiento":10.612416999947527},"cola":{"pendientes":0,"maximo":4,"atendidas":58,"rechazadas":0},"limites":{"max_mb":25,"min_lado":64,"max_lado":12000,"max_pixeles":50000000}}
+
+## Generador de carga y red
+k6 en el mismo equipo que el servidor (http://localhost:8080); Supabase remoto por Internet
+

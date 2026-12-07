@@ -1,0 +1,10 @@
+{
+  "escenario": "calentamiento",
+  "ensayo_corto": false,
+  "segundos_por_etapa": 60,
+  "imagen": "foto_propia_1200x900.webp",
+  "filtro": "media",
+  "nivel": "fuerte",
+  "db_pool_max": "5",
+  "max_cola": "4"
+}

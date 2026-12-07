@@ -1,0 +1,2 @@
+etapa,ventana_s,solicitudes,exitos,rechazos_429,errores,exitos_por_s,mediana_ms,p95_ms,no_corresponde,ms_kernel,ms_cola_gpu,ms_servicio_gpu,ms_backend,gpu_cruzadas
+recuperacion,180,85,85,0,0,0.472,2780,3511,0,4.9,0.1,52.16,1588.15,85/85
