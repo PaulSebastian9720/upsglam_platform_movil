@@ -13,6 +13,11 @@ services:
     image: upsglam-gpu:0.1
     pull_policy: never
     restart: unless-stopped
+    # Capacidad del servicio; se pueden cambiar sin editar este archivo.
+    environment:
+      MAX_COLA: ${MAX_COLA:-4}
+      MAX_MB: ${MAX_MB:-25}
+      TTL_MIN: ${TTL_MIN:-10}
     # Solo para diagnóstico local: el servicio no se expone fuera del servidor.
     ports:
       - "127.0.0.1:8000:8000"
@@ -39,6 +44,7 @@ services:
       - ./supabase/.env
     environment:
       GPU_URL: http://gpu:8000
+      DB_POOL_MAX: ${DB_POOL_MAX:-5}
     # Publicado en todas las interfaces para que el teléfono lo alcance por la red local.
     ports:
       - "8080:8080"
