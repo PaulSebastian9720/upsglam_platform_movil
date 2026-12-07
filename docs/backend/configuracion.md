@@ -28,7 +28,7 @@ Estas propiedades tienen un valor fijo que conviene conocer antes de cambiarlo:
 
 | Propiedad | Valor | Motivo |
 |---|---|---|
-| `spring.r2dbc.pool.max-size` | 5 | Cada conexión ocupa una del pooler de sesión de Supabase |
+| `spring.r2dbc.pool.max-size` | 10 (`DB_POOL_MAX`) | Cada conexión ocupa una del pooler de sesión de Supabase |
 | `spring.webflux.multipart.max-disk-usage-per-part` | 25 MB | Tamaño de la imagen más grande que admite la API. El valor por defecto de Spring, 1 MB, rechazaría cualquier foto; cada ruta aplica además su límite, como los 2 MB del avatar |
 | `spring.jackson.mapper.allow-coercion-of-scalars` | `false` | Un tipo equivocado en el JSON responde 400 `cuerpo_invalido` en lugar de convertirse en silencio |
 | `upsglam.gpu.tiempo-conexion` / `tiempo-salud` / `tiempo-procesar` / `tiempo-descarga` | 5 s / 3 s / 120 s / 30 s | `procesar` incluye la espera en la cola de la GPU; la descarga del resultado es una lectura corta |

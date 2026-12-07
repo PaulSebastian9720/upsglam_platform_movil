@@ -15,7 +15,7 @@ spring:
     password: ${DB_CLAVE}
     pool:
       initial-size: 1
-      max-size: 5
+      max-size: ${DB_POOL_MAX:10}
 ```
 
 - El backend entra como `postgres`, dueño de las tablas. Por eso RLS no se le aplica (ver

@@ -141,7 +141,7 @@ fotos y la ficha usan la misma clave del original, así que no hacen falta tabla
 - El servicio de GPU atiende una solicitud por vez y tiene una cola acotada
   ([servicio-gpu.md](servicio-gpu.md)). El backend no añade cola propia: si el servicio responde que la
   cola está llena, el backend registra el fallo y responde 429 a la aplicación.
-- El pool de R2DBC tiene como máximo 5 conexiones. El pooler de sesión de Supabase reserva una conexión
+- El pool de R2DBC tiene como máximo 10 conexiones (variable `DB_POOL_MAX`). El pooler de sesión de Supabase reserva una conexión
   de PostgreSQL por cada una.
 - Cada integración tiene su propio `WebClient` (`clienteWebGpu` y `clienteWebStorage`), y las conexiones
   inactivas con la GPU se descartan antes de que el servicio las cierre.

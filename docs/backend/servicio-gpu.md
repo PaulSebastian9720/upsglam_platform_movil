@@ -58,12 +58,19 @@ Los códigos de error, con su estado HTTP, están en [api.md](servicio-gpu/api.m
 
 ## Entorno de ejecución
 
-| Equipo | GPU | Capacidad de cómputo |
-|---|---|---|
-| Equipo de desarrollo | GeForce MX230 | 6.1 (Pascal) |
-| Equipo de demostración | GeForce RTX 5050 Laptop | 12.0 (Blackwell) |
+El servicio se midió en un portátil con GeForce RTX 5050 Laptop (8151 MiB, capacidad de cómputo
+12.0) y controlador NVIDIA 621.14.
 
-La imagen Docker usa CUDA 12.9. El detalle de la compilación de kernels y de la memoria de la GPU
+| Componente | Versión |
+|---|---|
+| Imagen base | `nvidia/cuda:12.9.1`, Ubuntu 22.04 |
+| NVRTC | `nvidia-cuda-nvrtc-cu12` 12.9.86 |
+| Python | 3.12 |
+| PyCUDA | 2026.1 |
+| FastAPI / Uvicorn | 0.165.0 / 0.54.0 |
+| NumPy / Pillow | 2.5.5 / 13.0.0 |
+
+El detalle de la compilación de kernels y de la memoria de la GPU
 está en [ejecucion.md](servicio-gpu/ejecucion.md).
 
 ## Mapa de la documentación
